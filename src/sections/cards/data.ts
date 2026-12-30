@@ -34,6 +34,7 @@ export interface CardLevel {
   levelId: number
   name: string
   publisher: string
+  creators: string[]
   placement: number | null
   onList: boolean // still on the LTCL
   rarity: string | null // null: not in packs
@@ -53,6 +54,7 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
     levelId,
     name: base?.name || String(levelId),
     publisher: base?.publisher ?? '',
+    creators: level?.creators ?? [],
     placement: level?.placement ?? null,
     onList: !!level,
     rarity: isRarity(def?.rarity) ? def.rarity : null,
@@ -160,16 +162,18 @@ export interface Stack extends CardId {
   lastAt: number
 }
 
-export function useStacks(uid: string | undefined) {
+// `favorites` leaves out all the others, which is much less to load.
+export function useStacks(uid: string | undefined, favorites = false) {
   const [state, setState] = useState<{ uid: string; stacks: Stack[] }>()
   useEffect(() => {
     if (!uid) return
-    return onSnapshot(collection(db, 'cardPlayers', uid, 'stacks'), (snap) => {
+    const all = collection(db, 'cardPlayers', uid, 'stacks')
+    return onSnapshot(favorites ? query(all, where('favorite', '==', true)) : all, (snap) => {
       const stacks = snap.docs.flatMap((d) => {
         const card = parseCardKey(d.id) // skips cards of a type that no longer exists
         if (!card) return []
         const { copies, favorite } = d.data() as Pick<Stack, 'copies' | 'favorite'>
-        const sorted = [...copies].sort((a, b) => a.at - b.at)
+        const sorted = [...copies].sort((a, b) => a.at - b.at || a.drawnAt - b.drawnAt)
         return [{
           ...card, key: d.id, copies: sorted, favorite,
           count: sorted.length, firstAt: sorted[0].at, lastAt: sorted[sorted.length - 1].at,
@@ -177,7 +181,7 @@ export function useStacks(uid: string | undefined) {
       })
       setState({ uid, stacks })
     })
-  }, [uid])
+  }, [uid, favorites])
   const current = state?.uid === uid ? state : undefined
   return { stacks: current?.stacks ?? NO_STACKS, loaded: !uid || !!current }
 }
@@ -285,7 +289,12 @@ export const answerTrade =
 async function inParts(cards: CopyRef[], run: (part: CopyRef[]) => Promise<unknown>) {
   for (let i = 0; i < cards.length; i += SELL_MAX) await run(cards.slice(i, i + SELL_MAX))
 }
-export const sellCopies = (cards: CopyRef[]) => inParts(cards, (part) => sellCards({ cards: part }))
+// Returns what the server really paid.
+export async function sellCopies(cards: CopyRef[]): Promise<number> {
+  let gained = 0
+  await inParts(cards, async (part) => { gained += (await sellCards({ cards: part })).gained })
+  return gained
+}
 // Only for administrators: out of anyone's collection, for nothing.
 export const deleteCopies = (uid: string, cards: CopyRef[]) => inParts(cards, (part) => deleteCards({ uid, cards: part }))
 

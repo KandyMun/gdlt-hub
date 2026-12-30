@@ -103,7 +103,8 @@ export class Collection {
     private now: number,
     private username: string,
     private createdAt: number,
-    public balance: number,
+    public balance: number, // the daily and the earned currency together
+    private earned: number,
     public refillAt: number,
     private score: number,
     private levels: Record<string, number>,
@@ -121,12 +122,12 @@ export class Collection {
     ])
     const p = player.data() ?? {}
     const wallet = refill(
-      { balance: p.balance ?? settings.startBalance, refillAt: p.refillAt ?? now }, settings, now,
+      { balance: p.balance ?? settings.startBalance, earned: p.earned, refillAt: p.refillAt ?? now }, settings, now,
     )
     return new Collection(
       tx, playerRef(uid), settings, now,
       username || p.username || '', p.createdAt ?? now,
-      wallet.balance, wallet.refillAt,
+      wallet.balance, wallet.earned, wallet.refillAt,
       p.score ?? 0, { ...(p.levels ?? {}) }, p.packsOpened ?? 0,
       new Map(unique.map((k, i) => [k, stackDocs[i].exists ? (stackDocs[i].data() as Stack) : null])),
     )
@@ -173,13 +174,16 @@ export class Collection {
     this.changed.add(key)
   }
 
+  // The daily currency goes first, the earned one only when that runs out.
   pay(amount: number): void {
     if (this.balance < amount) throw refuse('not-enough-currency')
     this.balance -= amount
+    this.earned = Math.min(this.earned, this.balance)
   }
 
   earn(amount: number): void {
     this.balance += amount
+    this.earned += amount
   }
 
   openedPacks(count: number): void {
@@ -198,6 +202,7 @@ export class Collection {
       createdAt: this.createdAt,
       updatedAt: this.now,
       balance: this.balance,
+      earned: this.earned,
       refillAt: this.refillAt,
       score: Math.max(0, Math.round(this.score)),
       levels: this.levels,

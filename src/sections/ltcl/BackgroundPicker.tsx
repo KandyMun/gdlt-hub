@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useI18n } from '../../shared/i18n'
 import { levelThumbnailUrl } from '../../shared/aredl'
-import { type LtclLevel } from './ltclLevels'
+import { levelMatches, type LtclLevel } from './ltclLevels'
 
 // Shared section-card look, matching the boxes on the level list.
 const CARD = 'rounded-2xl border border-neutral-800/60 bg-neutral-900/30 backdrop-blur-[7px]'
@@ -25,7 +25,7 @@ export default function BackgroundPicker({
   const { t } = useI18n()
   const [search, setSearch] = useState('')
   const q = search.toLowerCase().trim()
-  const shown = q ? beaten.filter((l) => l.name.toLowerCase().includes(q)) : beaten
+  const shown = q ? beaten.filter((l) => levelMatches(l, q)) : beaten
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div className={`${CARD} bg-neutral-900/95 w-full max-w-md max-h-[80vh] flex flex-col`} onClick={(e) => e.stopPropagation()}>
@@ -37,7 +37,7 @@ export default function BackgroundPicker({
           <input
             type="text"
             autoFocus
-            placeholder={t.ltcl_list_search}
+            placeholder={t.ltcl_level_search}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-neutral-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500"

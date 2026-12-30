@@ -9,14 +9,16 @@ import { invalidateProfile } from '../../shared/userProfiles'
 import { useFileDrop } from '../../shared/useFileDrop'
 import { getRole } from '../../shared/roles'
 import type { CustomLink } from './socials'
-import ProfilePosts from '../freepost/ProfilePosts'
-import { SocialLinksRow, SocialLinksEditor } from './SocialLinks'
+import ProfileLinks from './ProfileLinks'
+import ProfileShowcase from './ProfileShowcase'
 import DemonlistCarousel from './DemonlistCarousel'
 import LtclStats from '../ltcl/LtclStats'
+import FavoriteCards from '../cards/FavoriteCards'
 import GdStats from './GdStats'
 import BadgePill from '../../shared/BadgePill'
 import { useBadges, type Badge } from '../../shared/badges'
 import Spinner from '../../shared/Spinner'
+import './profile.css'
 
 interface Profile {
   uid: string
@@ -56,6 +58,8 @@ function validateImage(file: File): Promise<string | null> {
   })
 }
 
+// A member's profile. Every block is a component of its own; where each one stands, on
+// phones and on wide screens, is set in profile.css.
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>()
   const { user } = useAuth()
@@ -169,7 +173,7 @@ export default function ProfilePage() {
   if (!profile) return <div className="text-neutral-500 text-center py-20">{t.profile_not_found}</div>
 
   return (
-    <div className="max-w-2xl mx-auto p-4">
+    <div className="w-full max-w-[100rem] mx-auto p-4">
       {isOwner && (
         <div className="flex items-center justify-between gap-3 mb-4 bg-neutral-900 rounded-2xl px-4 py-2.5">
           <span className="text-neutral-400 text-sm">
@@ -187,7 +191,8 @@ export default function ProfilePage() {
           </button>
         </div>
       )}
-      <div className="bg-neutral-900 rounded-2xl p-6 flex flex-col items-center text-center">
+      <div className="profile">
+      <div className="profile-id bg-neutral-900 rounded-2xl p-6 flex flex-col items-center text-center">
         <div className="relative" {...(showOwnerControls ? picDropProps : {})}>
           {profile.photoURL ? (
             <img
@@ -303,7 +308,6 @@ export default function ProfilePage() {
             </div>
           )
         })()}
-        <SocialLinksRow socials={profile.socials} customLinks={profile.customLinks} />
         {profile.createdAt && (
           <p className="text-neutral-500 text-sm mt-3">
             {t.profile_joined(new Date(profile.createdAt).toISOString().slice(0, 10))}
@@ -313,7 +317,7 @@ export default function ProfilePage() {
         {picError && <p className="text-red-400 text-sm mt-2">{picError}</p>}
       </div>
 
-      <div className="bg-neutral-900 rounded-2xl p-6 mt-4">
+      <div className="profile-about bg-neutral-900 rounded-2xl p-5">
         <h2 className="text-neutral-300 font-medium mb-3">{t.profile_about_title}</h2>
         {showOwnerControls ? (
           <div className="flex flex-col gap-2">
@@ -321,7 +325,7 @@ export default function ProfilePage() {
               value={about}
               onChange={(e) => setAbout(e.target.value.slice(0, MAX_ABOUT))}
               placeholder={t.profile_about_placeholder}
-              rows={5}
+              rows={4}
               className="w-full bg-neutral-800 text-white rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500 resize-none"
             />
             <div className="flex items-center justify-between">
@@ -345,45 +349,41 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <LtclStats username={profile.username} />
-
-      <DemonlistCarousel
-        username={profile.username}
-        discordId={profile.uid}
-        uid={profile.uid}
-        pointercrateUsername={profile.pointercrateUsername}
+      <ProfileLinks
+        profile={profile}
         isOwner={showOwnerControls}
-        onPointercrateSaved={(pointercrateUsername) =>
-          setProfile((p) => (p ? { ...p, pointercrateUsername: pointercrateUsername || undefined } : p))
-        }
+        onSaved={(socials, customLinks) => setProfile((p) => (p ? { ...p, socials, customLinks } : p))}
       />
 
-      <GdStats
-        uid={profile.uid}
-        discordUsername={profile.username}
-        gdUsername={profile.gdUsername}
-        isOwner={showOwnerControls}
-        onSaved={(gdUsername) =>
-          setProfile((p) => (p ? { ...p, gdUsername: gdUsername || undefined } : p))
-        }
-      />
+      <div className="profile-main">
+        <LtclStats username={profile.username} />
+        <FavoriteCards uid={profile.uid} isOwner={showOwnerControls} />
+      </div>
 
-      {showOwnerControls && (
-        <div className="bg-neutral-900 rounded-2xl p-6 mt-4">
-          <h2 className="text-neutral-300 font-medium mb-3">{t.profile_links_title}</h2>
-          <SocialLinksEditor
-            uid={profile.uid}
-            username={profile.username}
-            initialSocials={profile.socials}
-            initialCustom={profile.customLinks}
-            onSaved={(socials, customLinks) =>
-              setProfile((p) => (p ? { ...p, socials, customLinks } : p))
-            }
-          />
-        </div>
-      )}
+      <div className="profile-stats">
+        <DemonlistCarousel
+          username={profile.username}
+          discordId={profile.uid}
+          uid={profile.uid}
+          pointercrateUsername={profile.pointercrateUsername}
+          isOwner={showOwnerControls}
+          onPointercrateSaved={(pointercrateUsername) =>
+            setProfile((p) => (p ? { ...p, pointercrateUsername: pointercrateUsername || undefined } : p))
+          }
+        />
+        <GdStats
+          uid={profile.uid}
+          discordUsername={profile.username}
+          gdUsername={profile.gdUsername}
+          isOwner={showOwnerControls}
+          onSaved={(gdUsername) =>
+            setProfile((p) => (p ? { ...p, gdUsername: gdUsername || undefined } : p))
+          }
+        />
+      </div>
 
-      <ProfilePosts uid={profile.uid} />
+      <ProfileShowcase key={profile.uid} uid={profile.uid} username={profile.username} name={profile.displayName || profile.username} isOwner={showOwnerControls} />
+      </div>
     </div>
   )
 }

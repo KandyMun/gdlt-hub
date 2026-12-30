@@ -20,8 +20,7 @@ export function changeText(n: number): string {
   const sign = n > 0 ? '+' : n < 0 ? '−' : ''
   return sign + plural(Math.abs(n), 'taškas', 'taškai', 'taškų').replace(/^\d+/, NUMBER.format(Math.abs(n)))
 }
-// 0.254 → "25 %"
-export const percentText = (part: number) => `${NUMBER.format(Math.max(1, Math.round(part * 100)))} %`
+export const numberText = (n: number) => NUMBER.format(n)
 
 export const txt = {
   // The server part isn't deployed
@@ -44,8 +43,8 @@ export const txt = {
   collectionOf: (name: string) => `${name} kolekcija`,
   collected: (n: number, all: number) => `Surinkta ${n} iš ${all}`,
   copies: (n: number) => `iš viso ${cardsN(n)}`,
-  search: 'Ieškoti lygio',
-  searchCards: 'Lygis arba kortos ID',
+  search: 'Lygis arba kūrėjas',
+  searchCards: 'Lygis, kūrėjas arba kortos ID',
   showAll: 'Visos kortos',
   showOwned: 'Turimos',
   showMissing: 'Trūkstamos',
@@ -60,6 +59,9 @@ export const txt = {
   sortOldest: 'Seniausiai gautos',
   sortRarity: 'Pagal retumą',
   sortType: 'Pagal tipą',
+  sortHardest: 'Sunkiausia ištraukti',
+  sortPoints: 'Pagal vertę taškais',
+  sortSell: 'Pagal vertę urvais',
   sortDuplicates: 'Pagal dublikatų kiekį',
   groupLevels: 'Po vieną lygiui',
   groupVersions: 'Visos versijos',
@@ -81,15 +83,20 @@ export const txt = {
   removed: 'Nebėra LTCL sąraše',
   rarity: 'Retumas',
   valueOf: (points: number) => plural(points, 'taškas', 'taškai', 'taškų'),
-  got: 'Gauta',
   drawn: 'Ištraukta iš pakelio',
+  gotInTrade: 'gauta mainais',
+  chanceTitle: 'Tikimybė ištraukti būtent tokią kortą',
+  chance: (oneIn: string, percent: string) => `1 iš ${oneIn} (${percent})`,
+  chanceNone: 'Tokia korta iš pakelių nebeiškrenta.',
   copiesOwned: (n: number) => plural(n, 'kopija', 'kopijos', 'kopijų'),
   toLevel: 'Atidaryti lygį LTCL',
   favorite: 'Pažymėti mėgstamiausia',
   unfavorite: 'Mėgstamiausia',
   sell: 'Parduoti',
   sellThis: 'Šią kopiją',
+  sellNewest: 'Naujausią kopiją',
   sellOthers: (n: number) => `Kitas kopijas (${n})`,
+  sellExtra: (n: number) => `Visus dublikatus (${n})`,
   sellConfirm: (what: string) => `Tikrai parduoti ${what} už`, // …the amount and a question mark
   yes: 'Taip, parduoti',
   deleteCards: 'Ištrinti (administratoriams)',
@@ -99,7 +106,7 @@ export const txt = {
   deleting: 'Trinama…',
   deleteAll: 'Ištrinti visas kortas',
   deleteAllConfirm: (name: string, n: number) => `Iš žaidėjo ${name} kolekcijos bus ištrinta viskas: ${cardsN(n)}.`,
-  versionsOwned: (n: number) => `Turi ${plural(n, 'versiją', 'versijas', 'versijų')}`,
+  versionsOwned: (n: number, all: number) => `Turimos versijos: ${n} iš ${all}`,
   vintage: 'Vintažinė',
   vintageNote: 'Vintažinė korta: gauta, kai lygio retumas buvo kitoks.',
 
@@ -148,22 +155,22 @@ export const txt = {
   youGive: 'Atiduodi',
   youGet: 'Gauni',
   you: 'Tu',
-  tradeYouParts: (lost: number, won: number) => `Atiduodi ${NUMBER.format(lost)}, gauni ${NUMBER.format(won)}`,
-  tradeTheyParts: (lost: number, won: number) => `Atiduoda ${NUMBER.format(lost)}, gauna ${NUMBER.format(won)}`,
-  tradeGreat: 'Tau labai naudingi',
-  tradeGood: 'Tau naudingi',
-  tradeEven: 'Tau lygiaverčiai',
-  tradeBad: 'Tau nenaudingi',
-  tradeAwful: 'Tau labai nenaudingi',
-  tradeMore: (p: string) => `Gauni ${p} daugiau taškų, nei atiduodi.`,
-  tradeLess: (p: string) => `Gauni ${p} mažiau taškų, nei atiduodi.`,
-  tradeSame: 'Gauni tiek pat taškų, kiek atiduodi.',
-  tradeOnlyGet: 'Taškų tik gauni.',
-  tradeOnlyGive: 'Taškų tik atiduodi.',
+  tradeBoth: 'Naudingi abiem',
+  tradeOnlyYou: 'Naudingi tik tau',
+  tradeOnlyThem: 'Naudingi tik kitam žaidėjui',
+  tradeNobody: 'Nenaudingi nė vienam',
+  tradeNothing: 'Taškai nesikeičia',
+  tradeCompare: (n: number) => (n === 0 ? 'Abiejų žaidėjų taškai pasikeis vienodai.'
+    : `Tavo pokytis ${plural(Math.abs(n), 'tašku', 'taškais', 'taškų').replace(/^\d+/, NUMBER.format(Math.abs(n)))} ${n > 0 ? 'geresnis' : 'prastesnis'} nei kito žaidėjo.`),
   tradeGone: 'Dalies šių kortų žaidėjai nebeturi, todėl mainai neįvyks.',
-  addCards: 'Pridėti kortų',
+  yourCards: 'Tavo kortos',
+  cardsOf: (name: string) => `${name} kortos`,
+  otherLacks: 'Kurių kitas neturi',
+  youLack: 'Kurių tu neturi',
+  anyRarity: 'Visi retumai',
+  anyType: 'Visi tipai',
   tradeEmptySide: 'Nieko',
-  tradeHint: 'Vieną pusę galima palikti tuščią, tada tai dovana arba prašymas. Taškai skaičiuojami su dublikatais.',
+  tradeHint: 'Vieną pusę galima palikti tuščią, tada tai dovana arba prašymas. Lyginami visos kolekcijos taškai prieš mainus ir po jų: atidavus dublikatą netenki tik tiek, kiek jis pridėjo.',
   send: 'Siųsti pasiūlymą',
   sending: 'Siunčiama…',
   sent: 'Pasiūlymas išsiųstas.',
@@ -176,11 +183,9 @@ export const txt = {
   cancel: 'Atšaukti',
   status: { pending: 'Laukiama', accepted: 'Įvyko', declined: 'Atmesta', cancelled: 'Atšaukta' } as Record<string, string>,
   offerTrade: 'Siūlyti mainus',
-  done: 'Baigti',
   theyHaveNone: 'Šis žaidėjas kortų neturi.',
   youHaveNone: 'Kortų dar neturi.',
   tradeFull: (n: number) => `Vienoje mainų pusėje gali būti iki ${cardsN(n)}.`,
-  chosen: 'Pasirinkta',
 
   // Collectors
   collectorsTitle: 'Kolekcionieriai',
@@ -188,6 +193,12 @@ export const txt = {
   collectorsLevels: 'Lygiai',
   collectorsPacks: 'Pakeliai',
   collectorsPoints: 'Taškai',
+
+  // On a member's profile
+  openInPacks: 'Atidaryti pakelių skiltyje',
+  profileTitle: 'Kortų kolekcija',
+  favoriteCards: 'Mėgstamiausios kortos',
+  noFavorites: 'Čia matysis tavo mėgstamiausios kortos. Pažymėk jas žvaigždute savo kolekcijoje, pakelių skiltyje.',
 
   // Staff
   adminTitle: 'Pakelių administravimas',

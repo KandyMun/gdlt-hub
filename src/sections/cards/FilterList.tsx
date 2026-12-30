@@ -1,10 +1,11 @@
+import { dotOf } from './effects'
 import { txt } from './text'
 import { panelCls } from './ui'
 
 export interface FilterOption {
   id: string
   name: string
-  colours: string[] // of the dot; several make a gradient
+  colours?: string[] // of the dot; several make a gradient
   count: number // how many cards there are of it
 }
 
@@ -40,7 +41,7 @@ export default function FilterList({ title, options, chosen, onChange }: {
           >
             <span
               className="size-3 shrink-0 rounded-full"
-              style={{ background: o.colours.length > 1 ? `linear-gradient(135deg, ${o.colours.join(', ')})` : o.colours[0] }}
+              style={{ background: dotOf(o.colours) }}
             />
             <span className="min-w-0 truncate">{o.name}</span>
             <span className="ml-auto text-xs text-neutral-500 tabular-nums">{o.count.toLocaleString('lt-LT')}</span>

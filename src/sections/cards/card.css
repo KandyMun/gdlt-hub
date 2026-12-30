@@ -37,6 +37,11 @@
 .gc-face {
   content-visibility: auto;
 }
+/* The browser skips drawing cards that are out of sight. A card that turns under the
+   pointer must never be taken for one of them. */
+.gc[data-live] .gc-face {
+  content-visibility: visible;
+}
 /* Rarity frame, always above the effects. --edge keeps it visible on small cards. */
 .gc-face::after {
   content: '';
@@ -191,6 +196,7 @@
   height: auto;
 }
 .gc-full .gc-info {
+  z-index: 2; /* over the second picture of a lenticular card, which would hide the texts */
   inset: 45% 0 0;
   justify-content: flex-end;
   border: 0;

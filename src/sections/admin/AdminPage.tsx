@@ -4,12 +4,14 @@ import { useI18n } from '../../shared/i18n'
 import { useCan } from '../../shared/permissions'
 import SiteControlsSection from './SiteControlsSection'
 import CurrencySection from './CurrencySection'
+import PromoAdmin from '../promo/PromoAdmin'
+import { txt as promoTxt } from '../promo/text'
 import UsersSection from './UsersSection'
 import BadgesSection from './BadgesSection'
 import MergeAccountsSection from './MergeAccountsSection'
 import MotdSection from './MotdSection'
 
-type Tab = 'users' | 'accounts' | 'site' | 'currency' | 'badges' | 'motd'
+type Tab = 'users' | 'accounts' | 'site' | 'currency' | 'promo' | 'badges' | 'motd'
 
 // Hub-wide admin control panel, mounted at /admin. Full site admins
 // (super-admin + administrator role) see every tab. Single-purpose managers
@@ -29,6 +31,7 @@ export default function AdminPage() {
           { id: 'accounts', label: t.admin_tab_accounts },
           { id: 'site', label: t.admin_tab_site },
           { id: 'currency', label: t.admin_tab_currency },
+          { id: 'promo', label: promoTxt.tab },
         ] as { id: Tab; label: string }[])
       : []),
     ...(canManageSite && canAssignRoles ? [{ id: 'badges' as Tab, label: t.admin_tab_badges }] : []),
@@ -65,6 +68,7 @@ export default function AdminPage() {
       {activeTab === 'accounts' && <MergeAccountsSection />}
       {activeTab === 'site' && <SiteControlsSection />}
       {activeTab === 'currency' && <CurrencySection />}
+      {activeTab === 'promo' && <PromoAdmin />}
       {activeTab === 'badges' && canAssignRoles && <BadgesSection />}
       {activeTab === 'motd' && <MotdSection />}
     </div>

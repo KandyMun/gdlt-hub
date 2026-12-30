@@ -222,15 +222,13 @@
   position: relative;
   isolation: isolate;
 }
-.po-item[data-rarest]::before {
+/* It belongs to the part of the card that turns, so it leans together with the card. */
+.po-item[data-rarest] .gc-tilt::before {
   content: '';
   position: absolute;
   z-index: -1;
-  top: 0;
-  left: 0;
-  width: 100%;
-  aspect-ratio: 660 / 924;
-  border-radius: 5% / 3.6%;
+  inset: 0;
+  border-radius: calc(30 * var(--u));
   box-shadow: 0 0 36px 9px color-mix(in srgb, var(--rarity) 75%, transparent);
   animation: po-fade 0.5s var(--marked) backwards;
 }
@@ -292,7 +290,7 @@
   from { opacity: 0; transform: translateY(8px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .po *, .po-row .po-item, .po-item::before, .po-item * { animation: none !important; }
+  .po *, .po-row .po-item, .po-item .gc-tilt::before, .po-item * { animation: none !important; }
 }
 
 /* The roulette (PackRoulette.tsx) fills the window with one reel: a row, or a column

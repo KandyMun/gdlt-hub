@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useI18n } from '../../shared/i18n'
 import { useAuth } from '../../shared/AuthContext'
 import { useFileDrop } from '../../shared/useFileDrop'
-import { type LtclLevel } from './ltclLevels'
+import { levelMatches, type LtclLevel } from './ltclLevels'
 import { savePack, deletePack, newPackId, uploadPackImage, MIN_PACK_LEVELS, type LtclPack } from './ltclPacks'
 import { levelThumbnailUrl } from '../../shared/aredl'
 
@@ -61,7 +61,7 @@ export default function LtclPackEditor({ pack, packs, levels, onClose }: Props) 
     if (!q) return []
     return levels
       .filter((l) => !levelIds.includes(l.levelId))
-      .filter((l) => l.name.toLowerCase().includes(q) || String(l.levelId).includes(q))
+      .filter((l) => levelMatches(l, q))
       .slice(0, 8)
   }, [levels, levelIds, q])
 

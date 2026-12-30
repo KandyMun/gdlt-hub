@@ -15,6 +15,7 @@ import {
   LEGACY_AFTER,
   type LtclLevel,
   type ChangelogEntry,
+  levelMatches,
 } from './ltclLevels'
 import { useCan } from '../../shared/permissions'
 import { useDraftGuard } from './draftGuardContext'
@@ -205,7 +206,7 @@ export default function LtclAdminLevels() {
     [draft],
   )
   const q = search.toLowerCase().trim()
-  const visible = q ? ranked.filter((r) => r.level.name.toLowerCase().includes(q)) : ranked
+  const visible = q ? ranked.filter((r) => levelMatches(r.level, q)) : ranked
 
   if (!loaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
@@ -222,7 +223,7 @@ export default function LtclAdminLevels() {
         )}
         <input
           type="text"
-          placeholder={t.ltcl_list_search}
+          placeholder={t.ltcl_level_search}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 min-w-[10rem] bg-neutral-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500"

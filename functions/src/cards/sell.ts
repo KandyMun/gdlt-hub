@@ -5,8 +5,8 @@ import { Collection, getCaller, loadSettings, readCopies } from './store'
 
 /**
  * Sell chosen copies for currency. The price comes from the rarity printed on the card
- * and its types, so a vintage card sells for its old rarity. Selling may push the balance over
- * the refill limit; the refill then waits until it drops below again.
+ * and its types, so a vintage card sells for its old rarity. What it brings is earned
+ * currency, which is kept apart from the daily one and doesn't touch its refill.
  *
  * Client: httpsCallable(cardFunctions, 'sellCards')({ cards: [{ key, id }] })
  */

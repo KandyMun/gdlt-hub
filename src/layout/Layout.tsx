@@ -18,6 +18,8 @@ import FreepostNav from '../sections/freepost/FreepostNav'
 import LtclNav from '../sections/ltcl/LtclNav'
 import CardsNav from '../sections/cards/CardsNav'
 import HomeNav from '../sections/home/HomeNav'
+import PromoDialog from '../sections/promo/PromoDialog'
+import { txt as promoTxt } from '../sections/promo/text'
 import WalletBadge from '../shared/currency/WalletBadge'
 import MotdBanner from './MotdBanner'
 import VERSION from '../shared/version'
@@ -50,6 +52,7 @@ export default function Layout() {
   usePageTitle()
   const [menuOpen, setMenuOpen] = useState(false)
   const [navMenuOpen, setNavMenuOpen] = useState(false)
+  const [showPromo, setShowPromo] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
   const [notifPost, setNotifPost] = useState<Post | null>(null)
 
@@ -165,6 +168,12 @@ export default function Layout() {
                     >
                       {t.nav_myposts}
                     </button>
+                    <button
+                      onClick={() => { setMenuOpen(false); setShowPromo(true) }}
+                      className="w-full text-left px-4 py-2 text-sm text-neutral-300 hover:bg-neutral-800 transition-colors"
+                    >
+                      {promoTxt.menu}
+                    </button>
                     {(canManageSite || canManageMotd) && (
                       <button
                         onClick={() => { setMenuOpen(false); navigate('/admin') }}
@@ -211,6 +220,8 @@ export default function Layout() {
       )}
 
       <Outlet />
+
+      {showPromo && user && <PromoDialog onClose={() => setShowPromo(false)} />}
 
       {notifPost && (
         <PostModal post={notifPost} onClose={() => setNotifPost(null)} scrollToComments frozen={frozen && !isAdmin} />

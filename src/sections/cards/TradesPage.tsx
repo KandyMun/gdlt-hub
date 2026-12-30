@@ -5,16 +5,20 @@ import { AuthorLink } from '../../shared/AuthorLink'
 import Spinner from '../../shared/Spinner'
 import { TRADE_MAX, parseCardKey, tradePoints, type CopyRef } from './rules'
 import {
-  answerTrade, createTrade, day, hasCopy, useCardLevels, useCardSettings, usePendingTrades, usePlayers, useRecentTrades, useStacks,
-  type CardLevel, type Stack, type Trade,
+  answerTrade, createTrade, day, useCardLevels, useCardSettings, usePendingTrades, usePlayers, useRecentTrades, useStacks,
+  type CardLevel, type CardPlayer, type Stack, type Trade,
 } from './data'
 import { cardsN, errorText, txt } from './text'
-import { Button, Dialog, inputCls, panelCls } from './ui'
+import { Button, panelCls } from './ui'
 import CardView from './CardView'
 import PlayerSearch from './PlayerSearch'
+import TradeCards from './TradeCards'
 import { PendingTradePoints, TradePoints } from './TradePoints'
 
 type Levels = Map<number, CardLevel>
+
+// Someone who has no cards yet isn't among the players.
+const scoreOf = (players: CardPlayer[], uid: string) => players.find((p) => p.uid === uid)?.score ?? 0
 
 // A row of small cards, each one a single copy.
 function CardRow({ items, levels, onRemove }: { items: CopyRef[]; levels: Levels; onRemove?: (id: string) => void }) {
@@ -41,68 +45,27 @@ function CardRow({ items, levels, onRemove }: { items: CopyRef[]; levels: Levels
   )
 }
 
-// Choosing copies out of somebody's collection. A click picks one or puts it back.
-function Picker({ stacks, levels, picked, onToggle, onClose, title, empty }: {
-  stacks: Stack[]
+function NewTrade({ uid, levels, players, withUsername }: {
+  uid: string
   levels: Levels
-  picked: CopyRef[]
-  onToggle: (copy: CopyRef) => void
-  onClose: () => void
-  title: string
-  empty: string
+  players: CardPlayer[]
+  withUsername: string
 }) {
-  const [search, setSearch] = useState('')
-  const q = search.trim().toLowerCase()
-  const full = picked.length >= TRADE_MAX
-  const shown = stacks
-    .filter((s) => (levels.get(s.levelId)?.name ?? '').toLowerCase().includes(q) || hasCopy(s, q))
-    .sort((a, b) => b.lastAt - a.lastAt)
-  return (
-    <Dialog title={title} onClose={onClose} wide>
-      <div className="flex gap-2 mb-4">
-        <input type="search" autoFocus placeholder={txt.searchCards} value={search} onChange={(e) => setSearch(e.target.value)} className={`${inputCls} flex-1 min-w-0`} />
-        <Button look="main" onClick={onClose}>{txt.done}</Button>
-      </div>
-      <p className="text-neutral-400 text-sm mb-3">{txt.chosen}: {picked.length}{full && `. ${txt.tradeFull(TRADE_MAX)}`}</p>
-      {shown.length === 0 && <p className="text-neutral-500 text-sm py-6 text-center">{stacks.length ? txt.nothing : empty}</p>}
-      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-3">
-        {shown.flatMap((s) => {
-          const level = levels.get(s.levelId)
-          return level ? s.copies.map(({ id }) => {
-            const on = picked.some((p) => p.id === id)
-            return (
-              <button key={id} type="button" aria-pressed={on} disabled={full && !on} onClick={() => onToggle({ key: s.key, id })}
-                className={`p-1.5 rounded-lg text-neutral-400 ${on ? 'bg-violet-600/40 ring-1 ring-violet-500' : 'hover:bg-neutral-800'}`}>
-                <CardView card={s} copyId={id} level={level} />
-                <span className="block mt-1 text-[10px] font-mono whitespace-nowrap overflow-hidden">{id}</span>
-              </button>
-            )
-          }) : []
-        })}
-      </div>
-    </Dialog>
-  )
-}
-
-function NewTrade({ uid, levels, withUsername }: { uid: string; levels: Levels; withUsername: string }) {
-  const { players } = usePlayers()
   const [chosen, setChosen] = useState<string | null>(null)
   const [give, setGive] = useState<CopyRef[]>([])
   const [want, setWant] = useState<CopyRef[]>([])
-  const [picking, setPicking] = useState<'give' | 'want' | null>(null)
   const [state, setState] = useState<{ busy?: boolean; error?: string; sent?: boolean }>({})
 
   const others = players.filter((p) => p.uid !== uid)
   const toUid = chosen ?? others.find((p) => p.username.toLowerCase() === withUsername.toLowerCase())?.uid ?? ''
-  const mine = useStacks(uid).stacks
-  const theirs = useStacks(toUid || undefined).stacks
+  const { stacks: mine, loaded: mineLoaded } = useStacks(uid)
+  const { stacks: theirs, loaded: theirsLoaded } = useStacks(toUid || undefined)
 
   const settings = useCardSettings()
   const ownedOf = (stacks: Stack[]) => (key: string) => stacks.find((s) => s.key === key)?.count ?? 0
   const partner = others.find((p) => p.uid === toUid)
 
-  const toggle = (list: CopyRef[], copy: CopyRef) =>
-    list.some((i) => i.id === copy.id) ? list.filter((i) => i.id !== copy.id) : [...list, copy]
+  const pick = (set: (cards: CopyRef[]) => void) => (cards: CopyRef[]) => { setState({}); set(cards) }
 
   async function send() {
     setState({ busy: true })
@@ -127,22 +90,28 @@ function NewTrade({ uid, levels, withUsername }: { uid: string; levels: Levels; 
       />
       {toUid && (
         <>
+          <TradeCards
+            key={toUid}
+            levels={levels}
+            settings={settings}
+            you={{ title: txt.yourCards, lacks: txt.otherLacks, empty: txt.youHaveNone, stacks: mine, loaded: mineLoaded, picked: give, onPick: pick(setGive) }}
+            them={{ title: txt.cardsOf(partner?.username ?? ''), lacks: txt.youLack, empty: txt.theyHaveNone, stacks: theirs, loaded: theirsLoaded, picked: want, onPick: pick(setWant) }}
+          />
+          {(give.length >= TRADE_MAX || want.length >= TRADE_MAX) && <p className="text-amber-400 text-sm mt-3">{txt.tradeFull(TRADE_MAX)}</p>}
           <div className="grid sm:grid-cols-2 gap-5 mt-4">
             {([['give', txt.youGive, give, setGive], ['want', txt.youGet, want, setWant]] as const).map(([side, label, items, set]) => (
               <div key={side}>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-neutral-300 text-sm font-medium">{label}{items.length > 0 && `: ${cardsN(items.length)}`}</h3>
-                  <Button onClick={() => { setState({}); setPicking(side) }}>{txt.addCards}</Button>
-                </div>
+                <h3 className="text-neutral-300 text-sm font-medium mb-2">{label}{items.length > 0 && `: ${cardsN(items.length)}`}</h3>
                 <CardRow items={items} levels={levels} onRemove={(id) => set(items.filter((i) => i.id !== id))} />
               </div>
             ))}
           </div>
-          {give.length + want.length > 0 && (
+          {give.length + want.length > 0 && mineLoaded && theirsLoaded && (
             <TradePoints
               you={tradePoints(settings, ownedOf(mine), give, want)}
               them={tradePoints(settings, ownedOf(theirs), want, give)}
               name={partner?.username ?? ''}
+              scores={{ you: scoreOf(players, uid), them: scoreOf(players, toUid) }}
             />
           )}
           <div className="flex flex-wrap items-center gap-3 mt-4">
@@ -155,27 +124,17 @@ function NewTrade({ uid, levels, withUsername }: { uid: string; levels: Levels; 
       )}
       {state.error && <p className="text-red-400 text-sm mt-3">{state.error}</p>}
       {state.sent && <p className="text-emerald-400 text-sm mt-3">{txt.sent}</p>}
-      {picking && (
-        <Picker
-          title={picking === 'give' ? txt.youGive : txt.youGet}
-          empty={picking === 'give' ? txt.youHaveNone : txt.theyHaveNone}
-          stacks={picking === 'give' ? mine : theirs}
-          levels={levels}
-          picked={picking === 'give' ? give : want}
-          onToggle={(copy) => (picking === 'give' ? setGive : setWant)((list) => toggle(list, copy))}
-          onClose={() => setPicking(null)}
-        />
-      )}
     </section>
   )
 }
 
 // One offer, seen from the visitor's side.
-function TradeItem({ trade, uid, levels }: { trade: Trade; uid: string; levels: Levels }) {
+function TradeItem({ trade, uid, levels, players }: { trade: Trade; uid: string; levels: Levels; players: CardPlayer[] }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const sent = trade.fromUid === uid
   const name = sent ? trade.toName : trade.fromName
+  const scores = { you: scoreOf(players, uid), them: scoreOf(players, sent ? trade.toUid : trade.fromUid) }
   const [give, get] = sent ? [trade.give, trade.want] : [trade.want, trade.give]
 
   async function answer(a: 'accept' | 'decline' | 'cancel') {
@@ -215,7 +174,7 @@ function TradeItem({ trade, uid, levels }: { trade: Trade; uid: string; levels: 
           <CardRow items={get} levels={levels} />
         </div>
       </div>
-      {trade.status === 'pending' && <PendingTradePoints trade={trade} sent={sent} name={name} />}
+      {trade.status === 'pending' && <PendingTradePoints trade={trade} sent={sent} name={name} scores={scores} />}
       {trade.points && (
         <TradePoints you={sent ? trade.points.from : trade.points.to} them={sent ? trade.points.to : trade.points.from} name={name} />
       )}
@@ -228,11 +187,12 @@ export default function TradesPage() {
   const { user } = useAuth()
   const [params] = useSearchParams()
   const { levels, loaded } = useCardLevels()
+  const { players, loaded: playersLoaded } = usePlayers()
   const pending = usePendingTrades(user?.uid)
   const recent = useRecentTrades(user?.uid)
 
   if (!user) return <p className="text-neutral-400 text-center py-20">{txt.signIn}</p>
-  if (!loaded || !pending.loaded || !recent.loaded) return <div className="flex justify-center py-20"><Spinner /></div>
+  if (!loaded || !playersLoaded || !pending.loaded || !recent.loaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
   const groups: [string, Trade[]][] = [
     [txt.incoming, pending.trades.filter((t) => t.toUid === user.uid)],
@@ -240,20 +200,20 @@ export default function TradesPage() {
     [txt.history, recent.trades.filter((t) => t.status !== 'pending')],
   ]
   return (
-    <div className="flex flex-col gap-5 max-w-5xl mx-auto">
-      {groups.slice(0, 1).map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} uid={user.uid} levels={levels} />)}
-      <NewTrade uid={user.uid} levels={levels} withUsername={params.get('with') ?? ''} />
-      {groups.slice(1).map(([title, list]) => <Group key={title} title={title} list={list} uid={user.uid} levels={levels} />)}
+    <div className="flex flex-col gap-5">
+      {groups.slice(0, 1).map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} uid={user.uid} levels={levels} players={players} />)}
+      <NewTrade uid={user.uid} levels={levels} players={players} withUsername={params.get('with') ?? ''} />
+      {groups.slice(1).map(([title, list]) => <Group key={title} title={title} list={list} uid={user.uid} levels={levels} players={players} />)}
     </div>
   )
 }
 
-function Group({ title, list, uid, levels }: { title: string; list: Trade[]; uid: string; levels: Levels }) {
+function Group({ title, list, uid, levels, players }: { title: string; list: Trade[]; uid: string; levels: Levels; players: CardPlayer[] }) {
   return (
     <section className={panelCls}>
       <h2 className="text-white font-semibold mb-3">{title}</h2>
       {list.length === 0 && <p className="text-neutral-500 text-sm">{txt.noTrades}</p>}
-      {list.map((t) => <TradeItem key={t.id} trade={t} uid={uid} levels={levels} />)}
+      {list.map((t) => <TradeItem key={t.id} trade={t} uid={uid} levels={levels} players={players} />)}
     </section>
   )
 }

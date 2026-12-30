@@ -1,5 +1,29 @@
 # Changelog
 
+## [v0.8.1] - 2026-12-30
+
+### Pridėta
+- Promo kodai
+- Mėgstamiausios kortos — jas galima pažymėti žvaigždute tiesiai kolekcijoje, o profilyje jos rodomos atskiroje skiltyje.
+- Kortos lange rodoma tiksli jos ištraukimo tikimybė, atsižvelgiant į retumą, lygį ir visus tipus, bei data, kada korta ištraukta.
+- Kiekviena kortos tipų kombinacija turi savo ženklą kortos lange. Turimos kombinacijos spalvotos, o neturimas taip pat galima pasirinkti ir apžiūrėti.
+- Kolekcijoje kortos tipai pažymėti spalvotais taškučiais.
+- Kortas galima rikiuoti pagal vertę taškais ar urvais ir pagal tai, kurias sunkiausia ištraukti.
+- Lygius galima ieškoti ir pagal kūrėjo vardą.
+
+### Pakeista
+- Naujas profilio puslapio išdėstymas, kuris išnaudoja daugiau ekrano vietos ir pritaikytas telefonams. Apačioje galima perjungti kortų kolekciją ir freepost įrašus, o mygtukas nuveda į kolekciją pakelių skiltyje.
+- Kuriant mainus iš karto matomos abiejų žaidėjų kortos, surikiuotos nuo įprastų iki mistinių. Jas galima filtruoti pagal retumą ir tipą, o dublikatus ir kortas, kurių kitas žaidėjas neturi, atskirai prie kiekvieno žaidėjo.
+- Mainų naudingumas vertinamas pagal tai, kaip po jų pasikeis abiejų žaidėjų kolekcijos taškai. Jei abu atiduoda dublikatus, kurių kitas neturi, mainai naudingi abiem.
+- Kasdieniai urvai skaičiuojami atskirai nuo kitur gautų, todėl pardavus kortas kasdienis pasipildymas nebesustoja. Perkant pakelius pirmiausia išleidžiami kasdieniai. Abi dalys matomos paspaudus urvų skaičių antraštėje.
+- Kolekcionierių sąraše paspaudus žaidėją atidaromas jo profilis.
+- Kortos mainuose ir kolekcijoje rodomos didesnės.
+
+### Pataisyta
+- Parduodant dublikatus parduodamos naujausiai gautos kopijos, o seniausia lieka kolekcijoje.
+- Rečiausios kortos švytėjimas atidarius pakelį juda kartu su korta.
+- Užvedus pelę ant kortos kampo nebedingsta jos tekstai.
+
 ## [v0.8] - 2026-12-30
 
 ### Pridėta

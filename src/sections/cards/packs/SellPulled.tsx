@@ -19,8 +19,7 @@ export default function SellPulled({ cards, settings }: { cards: DrawnCard[]; se
     setState('busy')
     setError('')
     try {
-      await sellCopies(cards.map((c) => ({ key: cardKey(c), id: c.id })))
-      setGained(value)
+      setGained(await sellCopies(cards.map((c) => ({ key: cardKey(c), id: c.id }))))
       setState('sold')
     } catch (e) {
       setError(errorText(e))

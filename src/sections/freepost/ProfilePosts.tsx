@@ -36,14 +36,13 @@ export default function ProfilePosts({ uid }: { uid: string }) {
   const effFrozen = frozen && !isAdmin
 
   return (
-    <div className="mt-6">
-      <h2 className="text-neutral-300 font-medium mb-3 px-1">{t.profile_posts_title}</h2>
+    <div>
       {loading ? (
         <div className="flex justify-center py-10"><Spinner /></div>
       ) : posts.length === 0 ? (
         <p className="text-neutral-600 text-sm px-1">{t.profile_posts_empty}</p>
       ) : (
-        <div className="flex flex-col gap-4 w-full sm:w-[70%] mx-auto">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
           {posts.map((post) => {
             return (
               <div

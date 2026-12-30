@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useI18n } from '../../shared/i18n'
-import { useLtclLevels, averageEnjoyment, LEGACY_AFTER, type LtclLevel, type LtclRecord } from './ltclLevels'
+import { useLtclLevels, averageEnjoyment, levelMatches, LEGACY_AFTER, type LtclLevel, type LtclRecord } from './ltclLevels'
 import { useDisplayName } from '../../shared/AuthorLink'
 import { levelThumbnailUrl } from '../../shared/aredl'
 import Spinner from '../../shared/Spinner'
@@ -262,7 +262,7 @@ export default function LtclList() {
   }, [ranked, sort])
 
   const q = search.toLowerCase().trim()
-  const visible = q ? sorted.filter((r) => r.level.name.toLowerCase().includes(q)) : sorted
+  const visible = q ? sorted.filter((r) => levelMatches(r.level, q)) : sorted
   const current = levels.find((l) => l.levelId === selectedId) ?? levels[0]
   const currentRank = current ? current.placement ?? levels.indexOf(current) + 1 : 0
 
@@ -300,7 +300,7 @@ export default function LtclList() {
       <div className="snap-start shrink-0 w-full lg:w-auto rounded-2xl border border-neutral-800/60 bg-neutral-900/30 backdrop-blur-[7px] p-3 flex flex-col gap-2">
         <input
           type="text"
-          placeholder={t.ltcl_list_search}
+          placeholder={t.ltcl_level_search}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="bg-neutral-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500"

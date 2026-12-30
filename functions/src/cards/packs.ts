@@ -14,24 +14,17 @@ interface LevelDoc {
   youtubeId?: string | null
 }
 
-/**
- * Buy and open one pack, or `count` of them. Which cards come out is decided here,
- * with the server's random numbers, and paid for in the same transaction: either
- * all of the packs are opened or none.
- *
- * Client: httpsCallable(cardFunctions, 'openCardPack')({ count })
- */
-export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => {
-  const count: unknown = request.data?.count ?? 1
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > OPEN_MAX) {
-    throw new HttpsError('invalid-argument', 'bad-count')
-  }
+interface Drawn {
+  cards: CardId[]
+  keys: string[]
+  remember: () => Promise<void> // to be called once the cards are given out
+}
 
+// Decides which cards come out of `count` packs. Nothing is given to anyone yet.
+export async function drawPacks(count: number): Promise<Drawn> {
   // Everything that can be read at the same time is, because each trip to the
   // database is time the player waits.
-  const [caller, defs, settingsDoc] = await Promise.all([
-    getCaller(request), db.collection('cards').get(), settingsRef.get(),
-  ])
+  const [defs, settingsDoc] = await Promise.all([db.collection('cards').get(), settingsRef.get()])
   const settings = readSettings(settingsDoc.data())
   let pool: PoolCard[] = defs.docs
     .filter((d) => isRarity(d.data().rarity))
@@ -59,40 +52,63 @@ export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => 
     drawn.push(...batch.filter((c) => !gone.has(c.levelId)))
   }
 
-  const keys = drawn.map(cardKey)
+  const remember = async () => {
+    // Remember what the level looked like, so the card can still be shown if the
+    // level is ever deleted from the LTCL. Mostly nothing has changed since the last time.
+    const known = new Map(defs.docs.map((d) => [Number(d.id), d.data().lastSeen as LevelDoc | undefined]))
+    const writer = db.batch()
+    let changed = false
+    for (const [id, lv] of levels) {
+      const lastSeen = {
+        name: lv.name ?? '',
+        publisher: lv.publisher ?? '',
+        thumbnail: lv.thumbnail ?? null,
+        youtubeId: lv.youtubeId ?? null,
+      }
+      const old = known.get(id)
+      if (old && (Object.keys(lastSeen) as (keyof LevelDoc)[]).every((k) => old[k] === lastSeen[k])) continue
+      writer.set(cardRef(id), { lastSeen }, { merge: true })
+      changed = true
+    }
+    if (changed) await writer.commit()
+  }
+  return { cards: drawn, keys: drawn.map(cardKey), remember }
+}
+
+// Puts drawn cards into a loaded collection as `count` opened packs.
+export function addDrawn(mine: Collection, { cards, keys }: Drawn, count: number, now: number) {
+  mine.openedPacks(count)
+  return cards.map((card, i) => {
+    const isNew = mine.count(keys[i]) === 0
+    const isNewLevel = mine.copiesOfLevel(card.levelId) === 0
+    const id = newCopyId()
+    mine.add(keys[i], { id, at: now, drawnAt: now })
+    return { ...card, key: keys[i], id, isNew, isNewLevel }
+  })
+}
+
+/**
+ * Buy and open one pack, or `count` of them. Which cards come out is decided here,
+ * with the server's random numbers, and paid for in the same transaction: either
+ * all of the packs are opened or none.
+ *
+ * Client: httpsCallable(cardFunctions, 'openCardPack')({ count })
+ */
+export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => {
+  const count: unknown = request.data?.count ?? 1
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > OPEN_MAX) {
+    throw new HttpsError('invalid-argument', 'bad-count')
+  }
+
+  const [caller, drawn] = await Promise.all([getCaller(request), drawPacks(count)])
   const result = await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), keys, now)
+    const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), drawn.keys, now)
     mine.pay(mine.settings.packPrice * count)
-    mine.openedPacks(count)
-    const cards = drawn.map((card, i) => {
-      const isNew = mine.count(keys[i]) === 0
-      const isNewLevel = mine.copiesOfLevel(card.levelId) === 0
-      const id = newCopyId()
-      mine.add(keys[i], { id, at: now, drawnAt: now })
-      return { ...card, key: keys[i], id, isNew, isNewLevel }
-    })
+    const cards = addDrawn(mine, drawn, count, now)
     mine.save()
     return { cards, balance: mine.balance }
   })
-
-  // Remember what the level looked like, so the card can still be shown if the
-  // level is ever deleted from the LTCL. Mostly nothing has changed since the last time.
-  const known = new Map(defs.docs.map((d) => [Number(d.id), d.data().lastSeen as LevelDoc | undefined]))
-  const writer = db.batch()
-  let changed = false
-  for (const [id, lv] of levels) {
-    const lastSeen = {
-      name: lv.name ?? '',
-      publisher: lv.publisher ?? '',
-      thumbnail: lv.thumbnail ?? null,
-      youtubeId: lv.youtubeId ?? null,
-    }
-    const old = known.get(id)
-    if (old && (Object.keys(lastSeen) as (keyof LevelDoc)[]).every((k) => old[k] === lastSeen[k])) continue
-    writer.set(cardRef(id), { lastSeen }, { merge: true })
-    changed = true
-  }
-  if (changed) await writer.commit()
+  await drawn.remember()
   return result
 })

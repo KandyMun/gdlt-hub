@@ -64,7 +64,7 @@ export default function DemonlistCarousel({
   }
 
   return (
-    <div className={visibleKeys.length ? 'mt-4' : ''}>
+    <div className={visibleKeys.length ? '' : 'hidden'}>
       <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {/* Both cards stay mounted so they can load data and report visibility;
             only the active one is shown. */}

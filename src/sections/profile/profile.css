@@ -1,0 +1,76 @@
+/* Where the blocks of a profile stand. To move one, move its name in the areas. */
+.profile {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-id { grid-area: id; }
+.profile-about { grid-area: about; }
+.profile-links { grid-area: links; }
+.profile-main { grid-area: main; } /* LTCL, favorite cards */
+.profile-stats { grid-area: stats; } /* AREDL and Pointercrate, Geometry Dash */
+.profile-showcase { grid-area: show; min-width: 0; } /* card collection or posts */
+.profile { grid-template-areas: 'id' 'about' 'links' 'main' 'stats' 'show'; }
+
+.profile-main,
+.profile-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+/* Nothing to show in one of them: no gap is left for it. */
+.profile-main:empty,
+.profile-stats:not(:has(> :not(.hidden))) {
+  display: none;
+}
+
+/* Tablets */
+@media (min-width: 48rem) {
+  .profile {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'id about'
+      'id links'
+      'main main'
+      'stats stats'
+      'show show';
+  }
+  .profile-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    align-items: start;
+  }
+}
+
+/* Computers */
+@media (min-width: 75rem) {
+  .profile {
+    grid-template-columns: 19rem minmax(0, 1fr) 25rem;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'id about about'
+      'id links stats'
+      'main main stats'
+      'show show show';
+  }
+  .profile-stats { display: flex; align-items: stretch; }
+  /* Without favorite cards and LTCL the statistics lie in a row instead. */
+  .profile:has(> .profile-main:empty) {
+    grid-template-areas:
+      'id about about'
+      'id links links'
+      'stats stats stats'
+      'show show show';
+  }
+  .profile:has(> .profile-main:empty) .profile-stats { flex-direction: row; }
+  .profile:has(> .profile-main:empty) .profile-stats > * { flex: 1; min-width: 0; }
+  .profile:not(:has(> .profile-stats > :not(.hidden))) {
+    grid-template-areas:
+      'id about about'
+      'id links links'
+      'main main main'
+      'show show show';
+  }
+}

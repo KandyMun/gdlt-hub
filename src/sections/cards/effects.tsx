@@ -39,3 +39,18 @@ export const TYPE_COLOURS: Record<string, string[]> = {
   negative: ['#f5f5f5', '#27272a'],
   special: ['#ff5fa2', '#7c3aed'],
 }
+
+// How such colours look as a dot. A type without any is grey.
+export const dotOf = (colours: string[] = ['#d4d4d8', '#52525b']) =>
+  colours.length > 1 ? `linear-gradient(135deg, ${colours.join(', ')})` : colours[0]
+
+// One colour of each type, for its slice in the sign of a combination.
+const SLICES: Record<string, string> = {
+  shiny: '#fcd34d', foil: '#cbd5e1', holo: '#f472b6', lenticular: '#14b8a6', fullart: '#ea580c', negative: '#18181b',
+}
+// The sign of a whole combination: one dot with a slice for each of its types.
+export function signOf(types: string[]): string {
+  if (types.length < 2) return dotOf(TYPE_COLOURS[types[0]])
+  const slice = 100 / types.length
+  return `conic-gradient(${types.map((t, i) => `${SLICES[t] ?? '#a1a1aa'} ${i * slice}% ${(i + 1) * slice}%`).join(', ')})`
+}

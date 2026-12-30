@@ -33,7 +33,13 @@ The browser only asks and shows the result.
 | change how a pack is drawn | `packs/Pack.tsx`, `packs/pack.css` |
 | change how the drawn cards are shown at the end | `packs/OpenedCards.tsx` |
 | change how administrators delete a player's cards | `functions/src/cards/remove.ts`; the buttons: `CardDialog.tsx`, `admin/DeleteAllCards.tsx`, `admin/PlayersTab.tsx` |
+| change a whole collection's page | `Collection.tsx` (shown by `CollectionPage.tsx` and at the bottom of a profile) |
+| change the favorite cards on a profile | `FavoriteCards.tsx`; the star in a card's corner: `FavoriteStar` in `CardBrowser.tsx` |
+| change the signs of type combinations in a card's window | `Combinations.tsx`; their colours: `signOf` in `effects.tsx` |
+| change the coloured dots of the types | `TypeDots.tsx`, `TYPE_COLOURS` in `effects.tsx` |
+| change the exact chance of a card | `exactChance` in `packs/odds.ts` |
 | change the filters of a collection | `CardBrowser.tsx`; the lists of rarities and types: `FilterList.tsx` |
+| change how the cards of a trade are chosen and filtered | `TradeCards.tsx` |
 | change how a trade's points and its verdict are shown | `TradePoints.tsx`; the calculation: `tradePoints` in `functions/src/cards/rules.ts` |
 | change how a player is found by name | `PlayerSearch.tsx` |
 | change the list of all cards in a pack | `packs/PackCards.tsx` |
@@ -46,6 +52,8 @@ The browser only asks and shows the result.
 | change the ring of chances | `packs/OddsGauge.tsx`, the stripes of the types in `effects.tsx` |
 | move, swap or remove parts of the packs page | `PacksPage.tsx`; each part is one file in `packs/` |
 | change the starting amount or the refill of urvai | on the site: Administravimas → Urvai |
+| change promo codes | on the site: Administravimas → Promo kodai; the code: `src/sections/promo/`, `functions/src/promo/`, "Promo codes" in `firestore.rules` |
+| change how daily and earned urvai work | `refill` in `functions/src/cards/rules.ts`, `pay` and `earn` in `functions/src/cards/store.ts` |
 | change the currency's picture, name or place in the top bar | `src/shared/currency/`, `public/urvas.svg`, `currency` in `src/shared/i18n/locales/lt.ts` |
 | change a text | `text.ts` |
 

@@ -199,9 +199,9 @@ export default function GdStats({
   }
 
   return (
-    <div className="relative rounded-2xl overflow-hidden mt-4">
+    <div className="relative rounded-2xl overflow-hidden">
       <GdBackdrop />
-      <div className="relative p-6">
+      <div className="relative p-6 @container">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-neutral-300 font-medium">{t.gd_title}</h2>
           {state.kind === 'loaded' && (
@@ -259,7 +259,7 @@ export default function GdStats({
                 <p className="text-neutral-600 text-xs mt-1">{t.gd_auto_note}</p>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
               <Stat label={t.gd_stars} value={fmt(state.stats.stars)} icon={starIcon} />
               <Stat label={t.gd_moons} value={fmt(state.stats.moons)} icon={moonIcon} />
               <Stat label={t.gd_secret_coins} value={fmt(state.stats.secretCoins)} icon={secretCoinIcon} />

@@ -1,31 +1,37 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  CARD_TYPES, RARITIES, cardKey, cardPoints, cleanTypes, sellValue, stackPoints,
-  type CardId, type CardSettings, type CopyRef,
+  CARD_TYPES, cardKey, cardPoints, cleanTypes, sellValue, stackPoints,
+  type CardId, type CardSettings, type CopyRef, type PoolCard,
 } from './rules'
 import Money from '../../shared/currency/Money'
 import { day, deleteCopies, isVintage, sellCopies, setFavorite, typeNames, type CardLevel, type Stack } from './data'
+import { exactChance, oneIn, percent } from './packs/odds'
 import { cardsAcc, errorText, txt } from './text'
 import { Button, Dialog, RarityName } from './ui'
 import CardView from './CardView'
+import Combinations from './Combinations'
 
-// Selling (for the owner) or deleting (for administrators): the copy being looked at,
-// or every other one. `value` is what a number of them brings.
-function PartWith({ stack, shown, title, confirm, note, yes, value, run }: {
+// Selling (for the owner) or deleting (for administrators): one copy, or every other one.
+// `value` is what a number of them brings. Unless a copy was `picked` by hand, the newest
+// ones go first and the oldest stays.
+function PartWith({ stack, shown, picked, title, confirm, note, yes, value, run }: {
   stack: Stack
-  shown: string
+  shown: string // the copy being looked at
+  picked: boolean
   title: string
   confirm: (what: string) => string
   note?: string
   yes: string
   value?: (n: number) => React.ReactNode
-  run: (cards: CopyRef[]) => Promise<void>
+  run: (cards: CopyRef[]) => Promise<unknown>
 }) {
   const [asking, setAsking] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const others = stack.copies.map((c) => c.id).filter((id) => id !== shown)
+  const ids = stack.copies.map((c) => c.id) // from the oldest to the newest
+  const one = picked ? shown : ids[ids.length - 1]
+  const others = ids.filter((id) => id !== (picked ? shown : ids[0]))
 
   async function go(ids: string[]) {
     setBusy(true)
@@ -54,9 +60,9 @@ function PartWith({ stack, shown, title, confirm, note, yes, value, run }: {
         </>
       ) : (
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => setAsking([shown])}>{txt.sellThis}{value && <><br />{value(1)}</>}</Button>
+          <Button className="flex-1" onClick={() => setAsking([one])}>{picked || ids.length === 1 ? txt.sellThis : txt.sellNewest}{value && <><br />{value(1)}</>}</Button>
           {others.length > 0 && (
-            <Button className="flex-1" onClick={() => setAsking(others)}>{txt.sellOthers(others.length)}{value && <><br />{value(others.length)}</>}</Button>
+            <Button className="flex-1" onClick={() => setAsking(others)}>{picked ? txt.sellOthers(others.length) : txt.sellExtra(others.length)}{value && <><br />{value(others.length)}</>}</Button>
           )}
         </div>
       )}
@@ -66,11 +72,12 @@ function PartWith({ stack, shown, title, confirm, note, yes, value, run }: {
 }
 
 // One card up close. The type buttons show how any combination would look, owned
-// or not; the dots lead to the versions of the level that are owned.
-export default function CardDialog({ level, first, stacks, settings, ownerUid, deleteFrom, onClose }: {
+// or not; so do the signs under them, one for each combination, coloured for the owned ones.
+export default function CardDialog({ level, first, stacks, pool, settings, ownerUid, deleteFrom, onClose }: {
   level: CardLevel
   first: CardId
   stacks: Stack[]
+  pool: PoolCard[] // everything packs hold, for the chance
   settings: CardSettings
   ownerUid: string | undefined
   deleteFrom: string | undefined // whose cards these are, when the visitor may delete them
@@ -84,6 +91,7 @@ export default function CardDialog({ level, first, stacks, settings, ownerUid, d
   const stack = stacks.find((s) => s.key === key)
   const copy = stack?.copies.find((c) => c.id === copyId) ?? stack?.copies[0]
   const vintage = isVintage(card, level)
+  const chance = exactChance(pool, settings, card)
   // Cards that can be drawn now carry the level's current rarity.
   const rarity = vintage ? card.rarity : level.rarity ?? first.rarity
 
@@ -109,11 +117,14 @@ export default function CardDialog({ level, first, stacks, settings, ownerUid, d
             </p>
             {stack && copy ? (
               <p className="text-neutral-400">
-                {txt.got} {day(copy.at)}{copy.drawnAt !== copy.at && `, ${txt.drawn.toLowerCase()} ${day(copy.drawnAt)}`}
+                {txt.drawn} {day(copy.drawnAt)}{copy.drawnAt !== copy.at && `, ${txt.gotInTrade} ${day(copy.at)}`}
               </p>
             ) : (
               <p className="text-neutral-500">{txt.notOwned}</p>
             )}
+            {chance > 0 ? (
+              <p title={txt.chanceTitle} className="text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</p>
+            ) : <p className="text-neutral-500">{txt.chanceNone}</p>}
             {vintage && <p className="text-amber-200/80">{txt.vintageNote}</p>}
             {!level.onList && <p className="text-neutral-500">{txt.removed}</p>}
           </div>
@@ -126,31 +137,7 @@ export default function CardDialog({ level, first, stacks, settings, ownerUid, d
             ))}
           </div>
 
-          {stacks.length > 0 && !(stacks.length === 1 && stack) && (
-            <div className="flex flex-col gap-2">
-              <p className="text-neutral-400 text-xs font-semibold">{txt.versionsOwned(stacks.length)}</p>
-              <div className="flex flex-wrap gap-2 justify-center">
-                {stacks.map((s) => {
-                  const name = typeNames(s.types) || txt.noType
-                  return (
-                    <button
-                      key={s.key}
-                      type="button"
-                      title={name}
-                      aria-label={name}
-                      aria-pressed={s.key === key}
-                      onClick={() => setCard({ levelId: s.levelId, rarity: s.rarity, types: s.types })}
-                      className={`size-7 grid place-items-center rounded-lg border transition-colors ${
-                        s.key === key ? 'border-white bg-neutral-700' : 'border-neutral-600 hover:border-neutral-300'
-                      }`}
-                    >
-                      <span className="size-2.5 rounded-full" style={{ background: RARITIES.find((r) => r.id === s.rarity)?.color }} />
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
+          <Combinations level={level} rarity={level.rarity ?? first.rarity} stacks={stacks} chosen={key} onChoose={setCard} />
 
           {stack && copy && stack.count > 1 && (
             <div className="flex flex-col gap-2">
@@ -199,7 +186,7 @@ export default function CardDialog({ level, first, stacks, settings, ownerUid, d
 
           {ownerUid && stack && copy && (
             <PartWith
-              key={copy.id} stack={stack} shown={copy.id}
+              key={copy.id} stack={stack} shown={copy.id} picked={copy.id === copyId}
               title={txt.sell} confirm={txt.sellConfirm} yes={txt.yes}
               value={(n) => <Money n={n * sellValue(settings, stack)} />}
               run={sellCopies}
@@ -207,7 +194,7 @@ export default function CardDialog({ level, first, stacks, settings, ownerUid, d
           )}
           {deleteFrom && stack && copy && (
             <PartWith
-              key={`${copy.id} delete`} stack={stack} shown={copy.id}
+              key={`${copy.id} delete`} stack={stack} shown={copy.id} picked={copy.id === copyId}
               title={txt.deleteCards} confirm={txt.deleteConfirm} note={txt.deleteNote} yes={txt.yesDelete}
               run={(cards) => deleteCopies(deleteFrom, cards)}
             />

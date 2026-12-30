@@ -64,9 +64,9 @@ export interface CardSettings {
   packPrice: number
   packSize: number
   startBalance: number // what a new player begins with
-  refillAmount: number // added every `refillSeconds`…
+  refillAmount: number // daily currency added every `refillSeconds`…
   refillSeconds: number
-  refillCap: number // …until the balance reaches this
+  refillCap: number // …until there is this much of it
   duplicateShare: number // percent of the previous copy's points that each further copy gives
   rarities: Record<string, { weight: number; sell: number; points: number }>
   types: Record<string, { chance: number; multiplier: number; sellMultiplier: number }>
@@ -237,21 +237,33 @@ export function tradePoints(
   return change
 }
 
-// ─── Currency refill ─────────────────────────────────────────────────────────
+// ─── Currency ────────────────────────────────────────────────────────────────
+// A player has two kinds of it. The daily one refills by itself up to a limit. The
+// earned one (cards sold, promo codes) has no limit and doesn't slow the refill down.
+// Paying takes the daily one first. Only the sum and the earned part are saved.
+//
 // Nothing runs in the background: the balance is worked out from the time that
-// passed. At or above the cap the refill is paused and the clock stands still.
+// passed. While the daily part is full the refill is paused and the clock stands still.
 
 export interface Wallet {
-  balance: number
+  balance: number // both kinds together
+  earned?: number // missing in what was saved before the two were kept apart
   refillAt: number // time the current refill step started, ms
 }
 
-export function refill(w: Wallet, s: CardSettings, now: number): Wallet {
-  if (w.balance >= s.refillCap) return { balance: w.balance, refillAt: now }
+// Before the split everything over the limit can only have been earned.
+export function earnedPart(w: Wallet, s: CardSettings): number {
+  return Math.min(w.balance, w.earned ?? Math.max(0, w.balance - s.refillCap))
+}
+
+export function refill(w: Wallet, s: CardSettings, now: number): Required<Wallet> {
+  const earned = earnedPart(w, s)
+  const daily = w.balance - earned
+  if (daily >= s.refillCap) return { balance: w.balance, earned, refillAt: now }
   const step = s.refillSeconds * 1000
   const steps = Math.max(0, Math.floor((now - w.refillAt) / step))
-  const balance = Math.min(s.refillCap, w.balance + steps * s.refillAmount)
-  return { balance, refillAt: balance >= s.refillCap ? now : w.refillAt + steps * step }
+  const filled = Math.min(s.refillCap, daily + steps * s.refillAmount)
+  return { balance: earned + filled, earned, refillAt: filled >= s.refillCap ? now : w.refillAt + steps * step }
 }
 
 // ─── Drawing cards ───────────────────────────────────────────────────────────

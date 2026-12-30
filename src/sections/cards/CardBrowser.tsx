@@ -1,12 +1,15 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CARD_TYPES, RARITIES, typeMultiplier, type CardId, type CardSettings } from './rules'
-import { hasCopy, isVintage, type CardLevel, type Stack } from './data'
-import { txt } from './text'
+import { CARD_TYPES, RARITIES, cardKey, cardPoints, sellValue, typeMultiplier, type CardId, type CardSettings } from './rules'
+import { levelMatches } from '../ltcl/ltclLevels'
+import { hasCopy, isVintage, poolOf, setFavorite, type CardLevel, type Stack } from './data'
+import { errorText, txt } from './text'
 import { Button, Select, inputCls, panelCls } from './ui'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 import FilterList from './FilterList'
+import TypeDots from './TypeDots'
 import { TYPE_COLOURS } from './effects'
+import { exactChance } from './packs/odds'
 
 // One tile of the grid: a level (showing its best matching card) or, in the
 // "every version" view, a single card.
@@ -30,7 +33,7 @@ const SHOW: Record<string, string> = {
 // ones that only make sense for owned cards.
 const byPlacement = (a: Tile, b: Tile) =>
   (a.level.placement ?? Infinity) - (b.level.placement ?? Infinity) || a.level.name.localeCompare(b.level.name)
-const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: CardSettings) => number }> = {
+const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: CardSettings, hardness: (card: CardId) => number) => number }> = {
   placement: { label: txt.sortPlacement, compare: byPlacement },
   newest: { label: txt.sortNewest, compare: (a, b) => (b.stack?.lastAt ?? 0) - (a.stack?.lastAt ?? 0) },
   oldest: { label: txt.sortOldest, compare: (a, b) => (a.stack?.firstAt ?? Infinity) - (b.stack?.firstAt ?? Infinity) },
@@ -39,7 +42,32 @@ const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: Card
     label: txt.sortType,
     compare: (a, b, s) => (b.stack ? typeMultiplier(s, b.card.types) : 0) - (a.stack ? typeMultiplier(s, a.card.types) : 0),
   },
+  hardest: { label: txt.sortHardest, compare: (a, b, _, hardness) => hardness(b.card) - hardness(a.card) },
+  points: { label: txt.sortPoints, compare: (a, b, s) => cardPoints(s, b.card) - cardPoints(s, a.card) },
+  sell: { label: txt.sortSell, compare: (a, b, s) => sellValue(s, b.card) - sellValue(s, a.card) },
   duplicates: { label: txt.sortDuplicates, compare: (a, b) => (b.stack?.count ?? 0) - (a.stack?.count ?? 0) },
+}
+
+// The star in the corner of a card. The owner marks favorites with it; others only see it
+// on the marked ones.
+function FavoriteStar({ stack, ownerUid, onError }: { stack: Stack; ownerUid: string | undefined; onError: (message: string) => void }) {
+  const place = 'absolute z-20 top-1 right-1 size-8 grid place-items-center rounded-full text-lg leading-none'
+  const marked = 'bg-black/60 text-amber-400'
+  if (!ownerUid) return stack.favorite ? <span title={txt.unfavorite} className={`${place} ${marked} pointer-events-none`}>★</span> : null
+  const label = stack.favorite ? txt.unfavorite : txt.favorite
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={stack.favorite}
+      onClick={() => setFavorite(ownerUid, stack.key, !stack.favorite).then(() => onError(''), (e) => onError(errorText(e)))}
+      className={`${place} transition-opacity ${stack.favorite ? marked
+        : 'bg-black/50 text-white/80 hover:text-amber-400 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0'}`}
+    >
+      {stack.favorite ? '★' : '☆'}
+    </button>
+  )
 }
 
 export default function CardBrowser({ levels, stacks, settings, ownerUid, deleteFrom }: {
@@ -57,7 +85,20 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   const [lists, setLists] = useState(false) // on small screens the lists open with a button
   const [sort, setSort] = useState('placement')
   const [group, setGroup] = useState('levels')
+  const [error, setError] = useState('')
   const [open, setOpen] = useState<{ levelId: number; card: CardId } | null>(null)
+
+  const pool = useMemo(() => poolOf(levels), [levels])
+  // How hard a card is to draw: one in how many. 0 for cards that packs no longer hold, so
+  // they go last. Worked out ahead for the owned ones, which are compared many times.
+  const hardness = useMemo(() => {
+    const oneInOf = (card: CardId) => {
+      const chance = exactChance(pool, settings, card)
+      return chance && 1 / chance
+    }
+    const owned = new Map(stacks.map((s) => [s.key, oneInOf(s)]))
+    return (card: CardId) => owned.get(cardKey(card)) ?? oneInOf(card)
+  }, [pool, settings, stacks])
 
   // The tiles of one choice of rarities and types; no choice means any.
   const tilesOf = useCallback((rarities: string[], types: string[]) => {
@@ -68,7 +109,9 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
     const fits = (card: CardId) =>
       (!rarities.length || rarities.includes(card.rarity)) &&
       (!types.length || (card.types.length ? card.types.some((t) => types.includes(t)) : types.includes(NO_TYPE)))
+    // Which version stands for its level: the hardest one to draw, when sorted by that.
     const best = (a: Stack, b: Stack) =>
+      (sort === 'hardest' ? hardness(b) - hardness(a) : 0) ||
       Number(b.favorite) - Number(a.favorite) ||
       rarityRank(b.rarity) - rarityRank(a.rarity) ||
       typeMultiplier(settings, b.types) - typeMultiplier(settings, a.types)
@@ -76,8 +119,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
     const out: Tile[] = []
     for (const level of levels.values()) {
       const owned = byLevel.get(level.levelId) ?? []
-      if (q && !level.name.toLowerCase().includes(q) && !String(level.levelId).includes(q)
-        && !owned.some((s) => hasCopy(s, q))) continue
+      if (q && !levelMatches(level, q) && !owned.some((s) => hasCopy(s, q))) continue
       const matching = owned
         .filter(fits)
         .filter((s) =>
@@ -104,19 +146,19 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       }
     }
     return out
-  }, [levels, stacks, settings, search, show, group])
+  }, [levels, stacks, settings, search, show, group, sort, hardness])
 
   const tiles = useMemo(() => {
     const { compare } = SORTS[sort]
-    return tilesOf(rarities, types).sort((a, b) => compare(a, b, settings) || byPlacement(a, b))
-  }, [tilesOf, rarities, types, sort, settings])
+    return tilesOf(rarities, types).sort((a, b) => compare(a, b, settings, hardness) || byPlacement(a, b))
+  }, [tilesOf, rarities, types, sort, settings, hardness])
 
   // Next to each filter: how many cards choosing only it would show, the other list as it is.
   const rarityOptions = useMemo(() => RARITIES.map((r) => (
     { id: r.id, name: r.name, colours: [r.color], count: tilesOf([r.id], types).length }
   )), [tilesOf, types])
   const typeOptions = useMemo(() => [{ id: NO_TYPE, name: txt.noType, colours: ['#3f3f46'] },
-    ...CARD_TYPES.map((t) => ({ id: t.id, name: t.name, colours: TYPE_COLOURS[t.id] ?? ['#d4d4d8', '#52525b'] })),
+    ...CARD_TYPES.map((t) => ({ id: t.id, name: t.name, colours: TYPE_COLOURS[t.id] })),
   ].map((o) => ({ ...o, count: tilesOf(rarities, [o.id]).length })), [tilesOf, rarities])
 
   const nothingYet = ![...levels.values()].some((l) => l.rarity)
@@ -140,6 +182,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           options={[['levels', txt.groupLevels], ['versions', txt.groupVersions]]} />
       </div>
 
+      {error && <p className="text-red-400 text-sm">{error}</p>}
       <div className="flex flex-col lg:flex-row gap-4 lg:items-start">
         <div className="lg:w-56 shrink-0">
           <Button aria-expanded={lists} onClick={() => setLists(!lists)} className="lg:hidden w-full">
@@ -155,23 +198,25 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
         ) : (
           <div className="grow min-w-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
             {tiles.map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card })}
-                className="flex flex-col gap-2 text-left rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-              >
-                <CardView card={tile.card} copyId={tile.stack?.copies[0].id} level={tile.level} missing={!tile.stack} />
-                <span className="flex items-center gap-2 px-1 text-xs text-neutral-400 h-4 w-full">
-                  {tile.stack ? (
-                    <>
-                      <span className="text-white font-bold">×{tile.stack.count}</span>
-                      {tile.stack.favorite && <span className="text-amber-400" title={txt.unfavorite}>★</span>}
-                      {tile.others > 0 && <span className="ml-auto truncate">{txt.moreVersions(tile.others)}</span>}
-                    </>
-                  ) : txt.notOwned}
-                </span>
-              </button>
+              <div key={tile.key} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card })}
+                  className="w-full flex flex-col gap-2 text-left rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                >
+                  <CardView card={tile.card} copyId={tile.stack?.copies[0].id} level={tile.level} missing={!tile.stack} />
+                  <span className="flex items-center gap-2 px-1 text-xs text-neutral-400 h-4 w-full">
+                    {tile.stack ? (
+                      <>
+                        <span className="text-white font-bold">×{tile.stack.count}</span>
+                        <TypeDots types={tile.card.types} />
+                        {tile.others > 0 && <span className="ml-auto truncate">{txt.moreVersions(tile.others)}</span>}
+                      </>
+                    ) : txt.notOwned}
+                  </span>
+                </button>
+                {tile.stack && <FavoriteStar stack={tile.stack} ownerUid={ownerUid} onError={setError} />}
+              </div>
             ))}
           </div>
         )}
@@ -183,6 +228,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           level={opened}
           first={open.card}
           stacks={stacks.filter((s) => s.levelId === open.levelId)}
+          pool={pool}
           settings={settings}
           ownerUid={ownerUid}
           deleteFrom={deleteFrom}

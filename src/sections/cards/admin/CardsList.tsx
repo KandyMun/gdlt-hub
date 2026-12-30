@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { RARITIES, type CardSettings } from '../rules'
+import { levelMatches } from '../../ltcl/ltclLevels'
 import { fillInfo, saveCards, type CardLevel, type CardPatch } from '../data'
 import { errorText, txt } from '../text'
 import { Button, Dialog, inputCls } from '../ui'
@@ -37,7 +38,7 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
   const unset = list.filter((l) => l.onList && !l.rarity)
   const q = search.trim().toLowerCase()
   const shown = list.filter((l) =>
-    (!onlyUnset || (l.onList && !l.rarity)) && (l.name.toLowerCase().includes(q) || String(l.levelId).includes(q)))
+    (!onlyUnset || (l.onList && !l.rarity)) && levelMatches(l, q))
   const suggestions = suggestRarities(list, settings)
 
   async function run(work: () => Promise<void>) {

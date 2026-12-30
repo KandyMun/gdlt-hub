@@ -37,7 +37,7 @@ export async function mergeCardAccounts(
     const from = await tx.get(playerRef(fromUid))
     if (!from.exists) return
     const to = await Collection.load(tx, toUid, toName, settings, [], Date.now())
-    to.earn(from.data()?.balance ?? 0)
+    to.earn(from.data()?.balance ?? 0) // the target already has daily currency of its own
     to.save()
     tx.delete(from.ref)
   })

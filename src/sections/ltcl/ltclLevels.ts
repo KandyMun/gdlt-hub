@@ -70,6 +70,13 @@ export interface LtclLevel {
   records: LtclRecord[]
 }
 
+// Whether a level is what somebody types into a search: its name, id, or one of the
+// people who made it. `q` is in lower case.
+export function levelMatches(l: Pick<LtclLevel, 'levelId' | 'name' | 'publisher' | 'creators'>, q: string): boolean {
+  return String(l.levelId).includes(q)
+    || [l.name, l.publisher, ...(l.creators ?? [])].some((x) => (x ?? '').toLowerCase().includes(q))
+}
+
 // Average of a level's record enjoyments, ignoring unrated ones (null when none).
 export function averageEnjoyment(level: LtclLevel): number | null {
   const rated = level.records.filter((r) => typeof r.enjoyment === 'number')

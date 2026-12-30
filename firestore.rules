@@ -205,6 +205,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Promo codes. Only administrators see and change them; rewards are handed out by
+    // the Cloud Function in functions/src/promo, which also writes down who used one.
+    match /promoCodes/{code} {
+      allow read, write: if isAdmin();
+      match /uses/{uid} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+
     // Bounty Board. Anyone can read/post a bounty (money changes hands
     // externally between poster and completer). The poster may edit/cancel
     // their own bounty while it's still open; only the bounty-board-manager

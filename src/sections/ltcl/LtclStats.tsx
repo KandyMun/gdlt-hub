@@ -103,7 +103,7 @@ export default function LtclStats({ username }: { username: string }) {
   }
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden mt-4 ${bgSrc ? '' : 'bg-neutral-900'}`}>
+    <div className={`relative rounded-2xl overflow-hidden ${bgSrc ? '' : 'bg-neutral-900'}`}>
       {bgSrc && <HardestBackdrop src={bgSrc} />}
       <div className="relative p-6 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">

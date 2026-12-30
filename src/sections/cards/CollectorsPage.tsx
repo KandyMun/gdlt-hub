@@ -6,7 +6,8 @@ import { useCardLevels, usePlayers } from './data'
 import { txt } from './text'
 import { panelCls } from './ui'
 
-// Everyone who collects, most points first. Leads to their collections.
+// Everyone who collects, most points first. Leads to their profiles, which show the
+// favorite cards and have a link to the whole collection.
 export default function CollectorsPage() {
   const { players, loaded } = usePlayers()
   const { levels, loaded: levelsLoaded } = useCardLevels()
@@ -34,7 +35,7 @@ export default function CollectorsPage() {
               <tr key={p.uid} className="border-t border-neutral-800 text-neutral-300">
                 <td className="py-2 text-neutral-500">{i + 1}</td>
                 <td className="py-2">
-                  <Link to={`/packs/u/${p.username}`} className="flex items-center gap-2 hover:text-violet-400">
+                  <Link to={`/u/${p.username}`} className="flex items-center gap-2 hover:text-violet-400">
                     <Avatar username={p.username} size={26} />
                     <AuthorName handle={p.username} />
                   </Link>

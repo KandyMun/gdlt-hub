@@ -13,9 +13,9 @@ import { panelCls } from './ui'
 export default function CardsPage() {
   if (useCardsRefused()) return <NotSetUp />
   return (
-    <main className="w-full max-w-7xl mx-auto p-4">
+    <main className="w-full max-w-[100rem] mx-auto p-4">
       <Routes>
-        <Route path="" element={<PacksPage />} />
+        <Route path="" element={<div className="max-w-7xl mx-auto"><PacksPage /></div>} />
         <Route path="collection" element={<CollectionPage />} />
         <Route path="u/:username" element={<CollectionPage />} />
         <Route path="trades" element={<TradesPage />} />

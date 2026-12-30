@@ -5,7 +5,7 @@ import { useAuth } from '../AuthContext'
 import { useStoredSettings } from './settings'
 import { refill, type Wallet } from '../../../functions/src/cards/rules'
 
-// The visitor's own currency with the time until it is full, or null while it loads and
+// The visitor's own currency with the time until the daily part is full, or null while it loads and
 // for guests. The server does the real counting (same `refill` rule); this only
 // keeps the number on screen moving.
 //
@@ -36,12 +36,15 @@ export function useWallet() {
   if (!uid || !settings || mine?.uid !== uid) return null
   // Someone who hasn't used the currency yet has the starting amount.
   const wallet = refill(mine.wallet ?? { balance: settings.startBalance, refillAt: now }, settings, now)
+  const daily = wallet.balance - wallet.earned
   // Refills left until the limit; endless when nothing is added.
-  const steps = Math.ceil(Math.max(0, settings.refillCap - wallet.balance) / settings.refillAmount)
+  const steps = Math.ceil(Math.max(0, settings.refillCap - daily) / settings.refillAmount)
   return {
-    balance: wallet.balance,
+    balance: wallet.balance, // all there is to spend
+    daily, // the part that refills by itself, up to `cap`
+    earned: wallet.earned, // the rest: from sold cards and codes
     cap: settings.refillCap,
-    // ms; 0 when it is full
-    fullIn: wallet.balance >= settings.refillCap ? 0 : wallet.refillAt + steps * settings.refillSeconds * 1000 - now,
+    // Until the daily part is full, ms; 0 when it is
+    fullIn: daily >= settings.refillCap ? 0 : wallet.refillAt + steps * settings.refillSeconds * 1000 - now,
   }
 }

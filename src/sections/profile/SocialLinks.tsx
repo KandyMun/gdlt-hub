@@ -47,7 +47,7 @@ export function SocialLinksRow({
   if (all.length === 0) return null
 
   return (
-    <div className="flex flex-wrap justify-center gap-3 mt-3">
+    <div className="flex flex-wrap gap-3">
       {all.map((item) => (
         <a
           key={item.key}
