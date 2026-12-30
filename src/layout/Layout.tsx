@@ -16,7 +16,9 @@ import PostModal from '../sections/freepost/PostModal'
 import Avatar from '../shared/Avatar'
 import FreepostNav from '../sections/freepost/FreepostNav'
 import LtclNav from '../sections/ltcl/LtclNav'
+import CardsNav from '../sections/cards/CardsNav'
 import HomeNav from '../sections/home/HomeNav'
+import WalletBadge from '../shared/currency/WalletBadge'
 import MotdBanner from './MotdBanner'
 import VERSION from '../shared/version'
 
@@ -62,10 +64,11 @@ export default function Layout() {
   const onHome = location.pathname === '/'
   const inFreepost = location.pathname.startsWith('/freepost')
   const inLtcl = location.pathname.startsWith('/ltcl')
+  const inPacks = location.pathname.startsWith('/packs')
   const inBounty = location.pathname.startsWith('/bounty-board')
   const inAdmin = location.pathname.startsWith('/admin')
-  const pageLabel = inFreepost ? 'freepost' : inLtcl ? 'LTCL' : inBounty ? t.bounty_board_title : inAdmin ? 'admin' : null
-  const middle = inFreepost ? <FreepostNav /> : inLtcl ? <LtclNav /> : inAdmin ? null : <HomeNav />
+  const pageLabel = inFreepost ? 'freepost' : inLtcl ? 'LTCL' : inPacks ? t.packs_title : inBounty ? t.bounty_board_title : inAdmin ? 'admin' : null
+  const middle = inFreepost ? <FreepostNav /> : inLtcl ? <LtclNav /> : inPacks ? <CardsNav /> : inAdmin ? null : <HomeNav />
 
   return (
     <div className="min-h-screen bg-neutral-950">
@@ -76,13 +79,13 @@ export default function Layout() {
           <span className="hidden sm:inline text-neutral-600 text-xs font-normal"> {VERSION}</span>
         </button>
 
-        <div className="hidden md:flex items-center gap-3 absolute left-1/2 -translate-x-1/2">
+        <div className="hidden lg:flex items-center gap-3 absolute left-1/2 -translate-x-1/2">
           {middle}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {middle && (
-            <div className="relative md:hidden">
+            <div className="relative lg:hidden">
               <button
                 onClick={() => setNavMenuOpen((o) => !o)}
                 aria-label="Menu"
@@ -106,6 +109,7 @@ export default function Layout() {
               )}
             </div>
           )}
+          <WalletBadge />
           <a
             href={GDLT_DISCORD_URL}
             target="_blank"

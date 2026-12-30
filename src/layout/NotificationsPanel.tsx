@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { doc, updateDoc, deleteDoc, getDoc } from 'firebase/firestore'
 import { db } from '../shared/firebase'
 import { useI18n } from '../shared/i18n'
@@ -18,6 +19,7 @@ interface Props {
 // props (see useNotifications).
 export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onActivate }: Props) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -33,10 +35,26 @@ export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onAc
 
   const unread = notifs.filter((n) => !n.read).length
 
+  // Card trades have no post behind them: their own text, and a link to trades.
+  function cardTradeText(n: Notification): string | null {
+    switch (n.type) {
+      case 'card-trade-offer': return t.notif_card_trade_offer
+      case 'card-trade-accepted': return t.notif_card_trade_accepted
+      case 'card-trade-declined': return t.notif_card_trade_declined
+      default: return null
+    }
+  }
+
   async function handleNotifClick(notif: Notification) {
     if (!notif.read) {
       setNotifs((prev) => prev.map((n) => n.id === notif.id ? { ...n, read: true } : n))
       updateDoc(doc(db, 'notifications', notif.id), { read: true })
+    }
+    if (cardTradeText(notif)) {
+      navigate('/packs/trades')
+      setOpen(false)
+      onActivate?.()
+      return
     }
     const snap = await getDoc(doc(db, 'posts', notif.postId))
     if (snap.exists()) {
@@ -106,10 +124,10 @@ export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onAc
                   >
                     <p className="text-white text-xs font-medium truncate">
                       <span className="text-violet-400">{n.commenterUsername}</span>
-                      {n.type === 'mention' ? t.notif_mentioned_in : t.notif_commented_on}
+                      {cardTradeText(n) ?? (n.type === 'mention' ? t.notif_mentioned_in : t.notif_commented_on)}
                       <span className="text-neutral-300">{n.postTitle}</span>
                     </p>
-                    <p className="text-neutral-500 text-xs mt-0.5 truncate">"{n.commentPreview}"</p>
+                    {n.commentPreview && <p className="text-neutral-500 text-xs mt-0.5 truncate">"{n.commentPreview}"</p>}
                     <p className="text-neutral-600 text-xs mt-1">{new Date(n.createdAt).toISOString().slice(0, 10)}</p>
                     {!n.read && <span className="inline-block w-1.5 h-1.5 bg-violet-500 rounded-full mt-1" />}
                   </button>

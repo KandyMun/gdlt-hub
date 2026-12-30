@@ -4,7 +4,7 @@
 // so we can resolve an AREDL account from a freepost profile with no extra setup.
 //
 // Flow: search /api/users by the Discord username, match on discord_id (falling
-// back to an exact username match), then GET /api/aredl/profile/{id} for stats.
+// back to an exact username match), then GET /api/aredl/profile/user/{id} for stats.
 
 const API = 'https://api.aredl.net/v2/api'
 
@@ -76,7 +76,7 @@ async function findUser(username: string, discordId?: string): Promise<AredlUser
 }
 
 async function fetchProfile(aredlId: string): Promise<AredlStats | null> {
-  const res = await fetch(`${API}/aredl/profile/${aredlId}`)
+  const res = await fetch(`${API}/aredl/profile/user/${aredlId}`)
   if (!res.ok) throw new Error(`AREDL profile fetch failed (${res.status})`)
   const p = (await res.json()) as {
     id: string
@@ -92,17 +92,22 @@ async function fetchProfile(aredlId: string): Promise<AredlStats | null> {
       extremes: number
     } | null
     packs?: unknown[]
-    records?: { level?: { name: string; position: number; points: number; level_id: number } }[]
+    records?: {
+      // position is null while a level is Pending (not placed yet) or Removed
+      level?: { name: string; position: number | null; points: number; level_id: number }
+    }[]
   }
 
   const rank = p.rank ?? null
   const totalPoints = (rank?.total_points ?? 0) / POINTS_SCALE
 
   // Hardest = the completed level with the lowest (best) list position.
+  // Levels without a placement (pending/removed) are skipped: null would compare
+  // as 0 and beat every real position.
   let hardest: AredlHardest | null = null
   for (const r of p.records ?? []) {
     const lv = r.level
-    if (!lv) continue
+    if (!lv?.position) continue
     if (!hardest || lv.position < hardest.position) {
       hardest = {
         name: lv.name,

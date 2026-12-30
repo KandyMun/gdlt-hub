@@ -3,12 +3,11 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { defineSecret, defineString } from 'firebase-functions/params'
 import * as logger from 'firebase-functions/logger'
 import * as admin from 'firebase-admin'
+import { db, SUPER_ADMIN_UID } from './firebase'
+import { mergeCardAccounts } from './cards/merge'
 
-admin.initializeApp()
-const db = admin.firestore()
-
-// The hardcoded super-admin uid — kept in sync with firestore.rules.
-const SUPER_ADMIN_UID = 'iG5pZlJrNYSyU7IONYNnoo3XFYp2'
+// LTCL card collection (packs, selling, trading, card staff tools).
+export * from './cards'
 
 // Public — set in functions/.env (DISCORD_CLIENT_ID=...)
 const DISCORD_CLIENT_ID = defineString('DISCORD_CLIENT_ID')
@@ -126,6 +125,7 @@ interface MergeResult {
   likeArrays: number
   comments: number
   notifications: number
+  cards: number
   rolesAfter: string[]
 }
 
@@ -217,6 +217,9 @@ export const mergeAccounts = onCall(async (request): Promise<MergeResult> => {
   }
   await flush()
 
+  // ── Card collection: stacks, currency, open trades ──
+  const cards = await mergeCardAccounts(fromUid, toUid, targetUsername, !!dryRun)
+
   // ── Profile merge (target wins) ──
   const rolesAfter = [...new Set([...(toData.roles ?? []), ...(fromData.roles ?? [])])]
   const profilePatch: Record<string, unknown> = { roles: rolesAfter }
@@ -235,7 +238,7 @@ export const mergeAccounts = onCall(async (request): Promise<MergeResult> => {
       logger.warn(`mergeAccounts: auth delete skipped for ${fromUid}: ${e.message}`),
     )
     logger.info(`mergeAccounts: ${fromUid} -> ${toUid} by ${caller.uid}`, {
-      postsReassigned, likeArrays, comments, notifications,
+      postsReassigned, likeArrays, comments, notifications, cards,
     })
   }
 
@@ -248,6 +251,7 @@ export const mergeAccounts = onCall(async (request): Promise<MergeResult> => {
     likeArrays,
     comments,
     notifications,
+    cards,
     rolesAfter,
   }
 })

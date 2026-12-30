@@ -5,7 +5,7 @@ import { useAuth } from '../shared/AuthContext'
 
 export interface Notification {
   id: string
-  type?: 'comment' | 'mention'
+  type?: 'comment' | 'mention' | 'card-trade-offer' | 'card-trade-accepted' | 'card-trade-declined'
   postId: string
   postTitle: string
   commenterUsername: string

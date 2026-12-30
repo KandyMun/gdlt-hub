@@ -1,8 +1,23 @@
 import { useState } from 'react'
-import { doc, updateDoc, arrayUnion, arrayRemove, increment } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, doc, getDoc, increment, updateDoc } from 'firebase/firestore'
 import { db } from '../../shared/firebase'
 import { useAuth } from '../../shared/AuthContext'
 import { type Post } from './types'
+
+// Saves the user's reaction. The count moves by what is stored now, not by what
+// this page loaded earlier: Firestore rules refuse a count that doesn't follow
+// the list of likes.
+async function saveReaction(postId: string, uid: string, reaction: 'like' | 'dislike' | null) {
+  const ref = doc(db, 'posts', postId)
+  const stored = (await getDoc(ref)).data() as Post | undefined
+  const before = stored?.likedBy?.includes(uid) ? 1 : 0
+  const after = reaction === 'like' ? 1 : 0
+  await updateDoc(ref, {
+    likedBy: after ? arrayUnion(uid) : arrayRemove(uid),
+    dislikedBy: reaction === 'dislike' ? arrayUnion(uid) : arrayRemove(uid),
+    likeCount: increment(after - before),
+  })
+}
 
 interface Props {
   post: Post
@@ -20,40 +35,30 @@ export default function LikeBar({ post, frozen, size = 'sm' }: Props) {
   async function handleLike(e: React.MouseEvent) {
     e.stopPropagation()
     if (!user || frozen) return
-    const ref = doc(db, 'posts', post.id)
     if (liked) {
       setLiked(false)
       setLikeCount((c) => c - 1)
-      await updateDoc(ref, { likedBy: arrayRemove(user.uid), likeCount: increment(-1) })
+      await saveReaction(post.id, user.uid, null)
     } else {
       setLiked(true)
       setLikeCount((c) => c + 1)
       if (disliked) { setDisliked(false); setDislikeCount((c) => c - 1) }
-      await updateDoc(ref, {
-        likedBy: arrayUnion(user.uid),
-        likeCount: increment(1),
-        dislikedBy: arrayRemove(user.uid),
-      })
+      await saveReaction(post.id, user.uid, 'like')
     }
   }
 
   async function handleDislike(e: React.MouseEvent) {
     e.stopPropagation()
     if (!user || frozen) return
-    const ref = doc(db, 'posts', post.id)
     if (disliked) {
       setDisliked(false)
       setDislikeCount((c) => c - 1)
-      await updateDoc(ref, { dislikedBy: arrayRemove(user.uid) })
+      await saveReaction(post.id, user.uid, null)
     } else {
       setDisliked(true)
       setDislikeCount((c) => c + 1)
       if (liked) { setLiked(false); setLikeCount((c) => c - 1); }
-      await updateDoc(ref, {
-        dislikedBy: arrayUnion(user.uid),
-        likedBy: arrayRemove(user.uid),
-        ...(liked ? { likeCount: increment(-1) } : {}),
-      })
+      await saveReaction(post.id, user.uid, 'dislike')
     }
   }
 

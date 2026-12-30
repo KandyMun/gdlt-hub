@@ -23,6 +23,12 @@ export default function HomePage() {
       emoji: '🏆',
     },
     {
+      name: t.packs_title,
+      description: t.home_packs_desc,
+      to: '/packs',
+      emoji: '🃏',
+    },
+    {
       name: t.achievements_title,
       description: t.home_achievements_desc,
       to: '/achievements',

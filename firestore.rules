@@ -26,12 +26,40 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // Who a list on a post gained or lost: only the requesting user, once.
+    function onlyMyself(field) {
+      let before = resource.data.get(field, []);
+      let after = request.resource.data.get(field, []);
+      return after.toSet().difference(before.toSet()).hasOnly([request.auth.uid])
+             && before.toSet().difference(after.toSet()).hasOnly([request.auth.uid])
+             && after.size() == after.toSet().size();
+    }
+    // Liking or disliking a post: adds or removes the user's own like, and the
+    // like count has to move together with the list of likes.
+    function isReaction() {
+      let count = request.resource.data.get('likeCount', 0);
+      let likes = request.resource.data.get('likedBy', []).size();
+      return changedOnly(['likedBy', 'dislikedBy', 'likeCount'])
+             && onlyMyself('likedBy') && onlyMyself('dislikedBy')
+             && count - resource.data.get('likeCount', 0) == likes - resource.data.get('likedBy', []).size();
+    }
+    // Adding or deleting a comment moves the count by one.
+    function isCommentCount() {
+      let step = request.resource.data.commentCount - resource.data.get('commentCount', 0);
+      return changedOnly(['commentCount']) && (step == 1 || step == -1);
+    }
+
     match /posts/{postId} {
       allow read: if true;
       allow create: if request.auth != null
                     && request.resource.data.authorId == request.auth.uid;
-      // any logged-in user can like/dislike; author or admin can edit/delete
-      allow update: if request.auth != null;
+      // Everyone signed in can like/dislike and comment. The author can edit
+      // the texts; the rest (pinning, for example) is for admins.
+      allow update: if isSignedIn()
+                    && ((resource.data.authorId == request.auth.uid && changedOnly(['title', 'description']))
+                        || isReaction()
+                        || isCommentCount()
+                        || isAdmin());
       allow delete: if request.auth != null
                     && (resource.data.authorId == request.auth.uid || isAdmin());
 
@@ -93,8 +121,10 @@ service cloud.firestore {
       // Public: usernames, avatars, roles, etc. are shown to logged-out
       // visitors too (feed, LTCL, profiles, bounty board).
       allow read: if true;
-      allow create: if request.auth != null
-                    && (request.auth.uid == uid || isAdmin());
+      // Profiles are created by the discordAuth Cloud Function at the first
+      // sign-in (it bypasses these rules). Users can't create or delete their
+      // own, or they could give themselves roles that way.
+      allow create: if isAdmin();
       // A user may edit their own profile but NOT their roles or badges (no
       // self-promotion / self-awarding). Only admins can change those or ban.
       allow update: if isAdmin()
@@ -145,6 +175,34 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if (isAdmin() || hasRole('list-admin')) && packValid();
       allow delete: if isAdmin() || hasRole('list-admin');
+    }
+
+    // LTCL cards. Everyone can look, but only the Cloud Functions in
+    // functions/src/cards write here (they bypass these rules), so players
+    // can't give themselves cards or currency from the browser.
+    match /cards/{levelId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /cardSettings/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /cardPlayers/{uid} {
+      allow read: if true;
+      allow write: if false;
+      match /stacks/{key} {
+        allow read: if true;
+        allow create, delete: if false;
+        // The one thing players change themselves: marking a favorite.
+        allow update: if isSignedIn() && request.auth.uid == uid
+                      && changedOnly(['favorite'])
+                      && request.resource.data.favorite is bool;
+      }
+    }
+    match /cardTrades/{id} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow write: if false;
     }
 
     // Bounty Board. Anyone can read/post a bounty (money changes hands

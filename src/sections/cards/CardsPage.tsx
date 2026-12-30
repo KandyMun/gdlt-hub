@@ -1,0 +1,49 @@
+import { Navigate, Routes, Route } from 'react-router-dom'
+import CollectionPage from './CollectionPage'
+import PacksPage from './PacksPage'
+import TradesPage from './TradesPage'
+import CollectorsPage from './CollectorsPage'
+import CardsAdminPage from './admin/CardsAdminPage'
+import { useCardsRefused } from './data'
+import { txt } from './text'
+import { panelCls } from './ui'
+
+// The LTCL card collection, mounted at /packs/* under the shared Layout. The
+// tabs live in the top bar via CardsNav.
+export default function CardsPage() {
+  if (useCardsRefused()) return <NotSetUp />
+  return (
+    <main className="w-full max-w-7xl mx-auto p-4">
+      <Routes>
+        <Route path="" element={<PacksPage />} />
+        <Route path="collection" element={<CollectionPage />} />
+        <Route path="u/:username" element={<CollectionPage />} />
+        <Route path="trades" element={<TradesPage />} />
+        <Route path="collectors" element={<CollectorsPage />} />
+        <Route path="admin" element={<CardsAdminPage />} />
+        <Route path="*" element={<Navigate to="/packs" replace />} />
+      </Routes>
+    </main>
+  )
+}
+
+// Shown instead of an endless spinner while the server part isn't deployed. The
+// commands are only for whoever runs the site on their own computer.
+function NotSetUp() {
+  return (
+    <main className="w-full max-w-xl mx-auto p-4 pt-12">
+      <div className={panelCls}>
+        <h1 className="text-white text-xl font-bold">{txt.notSetUp}</h1>
+        <p className="text-neutral-400 text-sm mt-2">{txt.notSetUpDesc}</p>
+        {import.meta.env.DEV && (
+          <>
+            <p className="text-neutral-400 text-sm mt-4">{txt.notSetUpDev}</p>
+            <pre className="mt-2 rounded-lg bg-neutral-950 p-3 text-xs text-neutral-200 overflow-x-auto">
+              {'npm --prefix functions install\nnpm run emulators\nnpm run emulators:seed\nnpm run dev:emulator'}
+            </pre>
+          </>
+        )}
+      </div>
+    </main>
+  )
+}

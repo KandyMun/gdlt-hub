@@ -27,6 +27,9 @@ export function usePageTitle(): void {
       case 'ltcl':
         label = 'LTCL'
         break
+      case 'packs':
+        label = t.packs_title
+        break
       case 'achievements':
         label = t.achievements_title
         break

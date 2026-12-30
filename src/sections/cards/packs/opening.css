@@ -1,0 +1,336 @@
+/* The movements of opening a pack. How long each part takes (--tear, --out,
+   --turn) is set at the top of PackOpening.tsx. */
+
+.po,
+.po-all {
+  --w: min(280px, 60vw, 32vh); /* width of a card while it is being turned */
+}
+.po {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.po-scene {
+  position: relative;
+  display: grid;
+  grid-template: 100% / 100%; /* the glow may be wider than this without moving the card */
+  place-items: center;
+  height: calc(var(--w) * 2.05);
+  margin: -1.25rem -1.25rem 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: radial-gradient(circle at 50% 45%, #26232f, transparent 65%);
+}
+.po-scene > *,
+.po-card > * {
+  grid-area: 1 / 1;
+}
+.po-caption {
+  min-height: 2.75rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #a3a3a3;
+}
+.po-caption > span {
+  display: block;
+  animation: po-appear 0.3s var(--turn) backwards;
+}
+
+/* ── The pack ── */
+
+.po-pack {
+  position: relative;
+  z-index: 2;
+  width: calc(var(--w) * 1.12);
+  pointer-events: none; /* it stays straight while it is opened */
+}
+.po[data-stage='wait'] .po-pack {
+  animation: po-tremble 0.5s ease-in-out infinite;
+}
+/* The tear: a light runs along the edge while the strip comes off after it. */
+.po-pack::after {
+  content: '';
+  position: absolute;
+  top: 8.3%;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  opacity: 0;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 0 14px 4px rgb(255 255 255 / 0.75);
+  transform-origin: 0 50%;
+}
+.po[data-stage='tear'] .po-pack::after {
+  animation: po-light var(--tear) ease-in-out forwards;
+}
+.po[data-stage='tear'] .pack-top {
+  transform-origin: 100% 100%;
+  animation: po-tear var(--tear) ease-in forwards;
+}
+.po:is([data-stage='wait'], [data-stage='out']) .pack-top {
+  visibility: hidden;
+}
+.po[data-stage='out'] .po-pack {
+  animation: po-drop var(--out) ease-in forwards;
+}
+
+/* ── The cards ── */
+
+.po-cards {
+  position: relative;
+  z-index: 1;
+  width: var(--w);
+  aspect-ratio: 660 / 924;
+}
+.po:is([data-stage='wait'], [data-stage='tear']) .po-cards {
+  transform: translateY(4%) scale(0.86);
+}
+.po[data-stage='out'] .po-cards {
+  animation: po-out var(--out) ease-in-out backwards;
+}
+.po-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  transform: translateY(calc(var(--below) * 4px)) scale(calc(1 - var(--below) * 0.015));
+  transition: transform 0.35s;
+}
+.po-front {
+  visibility: hidden; /* already there, so that its picture has time to load */
+}
+.po-card[data-at='up'] .po-back {
+  animation: po-turn-away calc(var(--turn) / 2) ease-in forwards;
+}
+.po-card[data-at='up'] .po-front {
+  visibility: visible;
+  animation: po-turn-up calc(var(--turn) / 2) calc(var(--turn) / 2) ease-out backwards;
+}
+.po-card[data-at='gone'] {
+  pointer-events: none;
+  animation: po-gone 0.4s ease-in forwards;
+}
+.po-card[data-at='gone'] .po-back {
+  visibility: hidden;
+}
+.po-card[data-at='gone'] .po-front {
+  visibility: visible;
+}
+.po-glow {
+  width: calc(var(--w) * 2.05);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rarity) 60%, transparent), transparent);
+  animation: po-appear 0.6s calc(var(--turn) / 2) backwards;
+}
+
+/* ── All of them at the end ── */
+
+.po-all {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: calc(var(--w) * 2.05 + 5.25rem); /* as high as the animation was */
+}
+.po-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.25rem 1rem;
+  --marked: calc(var(--count) * var(--each) + 0.35s); /* when the rarest one is marked */
+}
+.po-item {
+  width: min(calc(50% - 0.5rem), 10.8rem);
+  text-align: center;
+  animation: po-appear 0.35s calc(var(--i) * var(--each)) backwards;
+}
+/* Several cards of one rarity in a pile: the edges of two more look out from under it. */
+.po-pile {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+.po-pile::before,
+.po-pile::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 2px solid var(--rarity);
+  border-radius: 5% / 3.6%;
+  background: #1c1c22;
+  transform: translate(3.5%, 2%) rotate(2deg);
+  filter: brightness(0.65);
+}
+.po-pile::after {
+  z-index: -2;
+  transform: translate(6.5%, 3.5%) rotate(4deg);
+  filter: brightness(0.4);
+}
+.po-times {
+  position: absolute;
+  z-index: 20; /* over the card also when it leans towards the pointer */
+  top: -0.5rem;
+  right: -0.5rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: 99px;
+  color: #111;
+  background: var(--rarity);
+  font-size: 0.9rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+/* Sold right after the opening (SellPulled.tsx). */
+.po-all:has([data-sold]) .po-row {
+  opacity: 0.3;
+  transition: opacity 0.4s;
+}
+
+/* The buttons stay in sight when the cards take more than one screen. */
+.po-buttons {
+  position: sticky;
+  z-index: 25;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0 -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem 1.25rem;
+  background: linear-gradient(transparent, #171717 0.75rem);
+}
+
+/* The rarest of them: a light behind it and a label over its top edge, once all of
+   the cards are there. The others step back until they are pointed at. */
+.po-row[data-marked] .po-item:not([data-rarest]) {
+  filter: brightness(0.5);
+  scale: 0.88;
+  transition: filter 0.2s, scale 0.2s;
+  animation:
+    po-appear 0.35s calc(var(--i) * var(--each)) backwards,
+    po-in-front 0.5s var(--marked) backwards;
+}
+.po-row[data-marked] .po-item:not([data-rarest]):hover {
+  filter: none;
+  scale: 1;
+}
+.po-item[data-rarest] {
+  position: relative;
+  isolation: isolate;
+}
+.po-item[data-rarest]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 660 / 924;
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 0 36px 9px color-mix(in srgb, var(--rarity) 75%, transparent);
+  animation: po-fade 0.5s var(--marked) backwards;
+}
+.po-rarest {
+  position: absolute;
+  z-index: 20; /* over the card also when it leans towards the pointer */
+  top: 0;
+  left: 50%;
+  padding: 0.1rem 0.6rem;
+  border-radius: 99px;
+  color: #111;
+  background: var(--rarity);
+  font-size: 0.7rem;
+  font-weight: 700;
+  pointer-events: none;
+  transform: translate(-50%, -60%);
+  animation: po-fade 0.5s var(--marked) backwards;
+}
+
+@keyframes po-in-front {
+  from { filter: brightness(1); scale: 1; }
+}
+@keyframes po-fade {
+  from { opacity: 0; }
+}
+@keyframes po-tremble {
+  0%, 100% { transform: rotate(-1deg); }
+  50% { transform: rotate(1deg); }
+}
+@keyframes po-light {
+  0% { opacity: 1; transform: scaleX(0); }
+  45% { opacity: 1; transform: scaleX(1); }
+  75%, 100% { opacity: 0; }
+}
+@keyframes po-tear {
+  0%, 12% { transform: none; }
+  50% { transform: rotate(13deg); }
+  100% { transform: translate(35%, -170%) rotate(65deg); opacity: 0; }
+}
+@keyframes po-drop {
+  0%, 45% { transform: none; opacity: 1; }
+  75%, 100% { transform: translateY(75%); opacity: 0; }
+}
+@keyframes po-out {
+  0% { transform: translateY(4%) scale(0.86); }
+  45%, 55% { transform: translateY(-38%) scale(0.86); }
+  100% { transform: none; }
+}
+@keyframes po-turn-away {
+  to { transform: perspective(900px) rotateY(90deg); }
+}
+@keyframes po-turn-up {
+  from { transform: perspective(900px) rotateY(-90deg); }
+}
+@keyframes po-gone {
+  to { transform: translateX(-130%) rotate(-14deg); opacity: 0; visibility: hidden; }
+}
+@keyframes po-appear {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .po *, .po-row .po-item, .po-item::before, .po-item * { animation: none !important; }
+}
+
+/* The roulette (PackRoulette.tsx) fills the window with one reel: a row, or a column
+   when the window is taller than wide. The cards are as large as fits, with about
+   three or four of them in sight. */
+.pack-roulette {
+  --tile-h: min(calc(100dvh - 9rem), calc(100vw / 3.5 * 924 / 660));
+  --tile-w: calc(var(--tile-h) * 660 / 924);
+  --tile-radius: calc(var(--tile-w) * 30 / 660);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 4rem; /* the buttons */
+  cursor: pointer;
+}
+.pack-roulette[data-columns] {
+  --tile-w: min(70vw, calc((100dvh - 4rem) / 2.6 * 660 / 924));
+  --tile-h: calc(var(--tile-w) * 924 / 660);
+  align-items: center;
+}
+.pack-roulette > .roulette {
+  animation: po-fade 0.25s backwards;
+}
+.pack-roulette-bar {
+  position: absolute;
+  inset: auto 0 1rem;
+  padding-inline: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+}
+/* On phones the count has a line of its own, so the buttons fit next to each other. */
+@media (max-width: 480px) {
+  .pack-roulette-bar { column-gap: 0.4rem; }
+  .pack-roulette-bar > span { flex-basis: 100%; }
+  .pack-roulette-bar > button { padding-inline: 0.7rem; }
+}

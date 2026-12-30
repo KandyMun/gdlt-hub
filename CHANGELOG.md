@@ -1,5 +1,30 @@
 # Changelog
 
+## [v0.8] - 2026-12-30
+
+### Pridėta
+- Naujas „Pakeliai" puslapis (nuoroda pagrindiniame puslapyje) — atidaryk pakelius ir rink LTCL lygių kortas. Kortos atverčiamos po vieną, o pabaigoje pažymima rečiausia iš jų. Nesumaišyk su LTCL „Pakeliai" skirtuku, kuriame lygiai tiesiog sugrupuoti.
+- Urvai — visos svetainės valiuta, už kurią perkami pakeliai. Prisijungus jų kiekis visada matomas antraštėje kartu su laiku, likusiu iki limito. Urvai pasipildo patys, kol pasiekia limitą.
+- Šeši kortų retumai (nuo įprastos iki mistinės) ir septyni tipai, tarp jų blizgi, holografinė ir negatyvi. Viena korta gali turėti ir kelis tipus iš karto, o kuo ji retesnė, tuo daugiau taškų ir urvų verta. Specialios kortos gauna savo trumpą animaciją, kortos negali būti specialios be jų.
+- Kolekcija — visos turimos ir dar trūkstamos kortos su paieška, rikiavimu bei filtrais pagal retumą, tipą, dublikatus ar mėgstamiausias. Paspaudus kortą ją galima apžiūrėti iš arti ir pamatyti, kaip ji atrodytų su kitais tipais. Kitų žaidėjų kolekcijos taip pat matomos.
+- Mainai — kitam žaidėjui galima pasiūlyti iškeisti pasirinktas kortas, jas padovanoti arba jų paprašyti. Prie kiekvieno pasiūlymo rodoma, kiek taškų gautų ir prarastų abi pusės ir ar mainai tau naudingi. Apie gautus, priimtus ir atmestus pasiūlymus ateina pranešimai.
+- Kortų pardavimas už urvus — po vieną, visas ką tik ištrauktas arba visus dublikatus iš karto. Parduodant visus dublikatus mėgstamiausios kortos neliečiamos.
+- „Atidaryti daug" — vienu kartu galima atidaryti iki 20 pakelių. Pabaigoje visos kortos surikiuojamos nuo rečiausių: naujos ir turinčios tipą rodomos atskirai, o likusios sudedamos į krūveles pagal retumą.
+- Pakelio puslapyje rodomos retumų ir tipų tikimybės, visos kortos, kurios gali iškristi, bei paskutinės tavo ištrauktos kortos.
+- „Kolekcionieriai" — lyderių lentelė pagal kolekcijos taškus, kurioje matyti ir surinktų lygių bei atidarytų pakelių skaičius. Dublikatai taip pat duoda taškų, tačiau kiekviena papildoma tokia pati korta vis mažiau.
+- Kiekviena korta turi savo unikalų ID, kuris išlieka ir ją išmainius. Jei lygio retumas vėliau pakeičiamas, jau turimos kortos lieka su senuoju ir tampa vintažinėmis.
+
+### Pakeista
+- Siauresniuose languose (pvz., planšetėse) puslapių nuorodos antraštėje dabar suglaustos į meniu, kaip ir telefonuose.
+
+### Pataisyta
+- AREDL kortelėje sunkiausiu demonu nebelaikomi lygiai, kurie dar laukia vietos sąraše arba yra iš jo pašalinti.
+- Atnaujintas adresas, iš kurio gaunami AREDL kortelės duomenys, sutaisant AREDL informacijos lauko nerodyma profiliuose.
+- freepost patiktukų skaičius dabar keičiamas pagal naujausius duomenis, o ne pagal tai, kas buvo užkrauta atidarius puslapį.
+
+### Sisteminiai pokyčiai
+- Sustiprinta paskyrų ir įrašų duomenų apsauga.
+
 ## [v0.7] - 2026-07-19
 
 ### Pridėta

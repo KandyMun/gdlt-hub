@@ -26,6 +26,7 @@ interface MergeResult {
   likeArrays: number
   comments: number
   notifications: number
+  cards?: number
   rolesAfter: string[]
 }
 
@@ -228,6 +229,7 @@ export default function MergeAccountsSection() {
               <li>{t.merge_stat_comments}: {preview.comments}</li>
               <li>{t.merge_stat_likes}: {preview.likeArrays}</li>
               <li>{t.merge_stat_notifs}: {preview.notifications}</li>
+              <li>{t.merge_stat_cards}: {preview.cards ?? 0}</li>
               <li>{t.merge_stat_roles}: {preview.rolesAfter.join(', ') || '—'}</li>
             </ul>
             <p className="text-amber-300/90 text-xs">{t.merge_warning(label(fromUid), label(toUid))}</p>

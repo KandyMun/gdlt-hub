@@ -27,6 +27,29 @@ const lt = {
   nav_search: 'Vartotojų paieška',
   nav_logged_in_as: (u: string) => `Prisijungta kaip: ${u}`,
 
+  // Pakelių puslapis (visi kiti tekstai: src/sections/cards/text.ts)
+  packs_title: 'Pakeliai',
+
+  // The site's currency (shared/currency)
+  currency_name: 'urvai',
+  currency: (n: number) => `${n} ${plural(n, 'urvas', 'urvai', 'urvų')}`,
+  currency_full_in: (time: string) => `Limitas po ${time}`,
+  currency_full_in_long: (cap: number) => `Tiek liko, kol urvai pasipildys iki limito (${cap.toLocaleString('lt-LT')})`,
+  currency_full: 'Limitas',
+  currency_full_long: 'Pasipildymo limitas pasiektas',
+  currency_set_desc: 'Urvai kiekvienam nariui pasipildo patys, kol pasiekia limitą. Pakelių ir kortų kainos keičiamos pakelių administravime.',
+  currency_set_start: 'Pradinė naujo nario suma',
+  currency_set_cap: 'Pasipildymo limitas',
+  currency_set_amount: 'Kiek urvų pasipildo',
+  currency_set_seconds: 'Kas kiek sekundžių pasipildo',
+  currency_set_save: 'Išsaugoti',
+  currency_set_saved: 'Išsaugota.',
+  currency_set_failed: 'Nepavyko išsaugoti.',
+  home_packs_desc: 'Atidaryk pakelius ir rink LTCL lygių kortas.',
+  notif_card_trade_offer: ' siūlo tau kortų mainus',
+  notif_card_trade_accepted: ' priėmė tavo kortų mainus',
+  notif_card_trade_declined: ' atmetė tavo kortų mainus',
+
   // Home
   home_tagline: 'Centralizuota vieta GD Lietuvos bendruomenei',
   home_freepost_desc: 'Kelk nesąmones, nežinau.',
@@ -436,6 +459,7 @@ const lt = {
   admin_tab_users: 'Vartotojai',
   admin_tab_accounts: 'Paskyros',
   admin_tab_site: 'Svetainė',
+  admin_tab_currency: 'Urvai',
   admin_tab_badges: 'Ženkleliai',
   admin_tab_motd: 'Dienos žinutė',
   admin_tab_achievements: 'Pasiekimai',
@@ -468,6 +492,7 @@ const lt = {
   merge_stat_comments: 'Perkelta komentarų',
   merge_stat_likes: 'Atnaujinta patiktukų sąrašų',
   merge_stat_notifs: 'Perkelta pranešimų',
+  merge_stat_cards: 'Perkelta kortų',
   merge_stat_roles: 'Rolės po sujungimo',
   merge_warning: (from: string, to: string) => `Tai perkels visą turinį iš „${from}“ į „${to}“, tada visam laikui ištrins „${from}“. To negalima atšaukti.`,
   merge_done: (u: string) => `Atlikta — viskas sujungta į ${u}, o šaltinio paskyra ištrinta.`,

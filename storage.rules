@@ -43,5 +43,14 @@ service firebase.storage {
                    && request.resource.size < 2 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+
+    // LTCL card pictures and animations (≤ 15 MB), images only. Uploading a
+    // file changes no card by itself: only staff can attach it to one.
+    match /card-media/{uid}/{file=**} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid
+                   && request.resource.size < 15 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
   }
 }

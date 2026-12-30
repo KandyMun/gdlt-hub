@@ -1,0 +1,194 @@
+import { useCallback, useMemo, useState } from 'react'
+import { CARD_TYPES, RARITIES, typeMultiplier, type CardId, type CardSettings } from './rules'
+import { hasCopy, isVintage, type CardLevel, type Stack } from './data'
+import { txt } from './text'
+import { Button, Select, inputCls, panelCls } from './ui'
+import CardView from './CardView'
+import CardDialog from './CardDialog'
+import FilterList from './FilterList'
+import { TYPE_COLOURS } from './effects'
+
+// One tile of the grid: a level (showing its best matching card) or, in the
+// "every version" view, a single card.
+interface Tile {
+  key: string
+  level: CardLevel
+  card: CardId
+  stack: Stack | null // null: not owned
+  others: number // further owned versions of the level
+}
+
+const NO_TYPE = 'none' // the filter for cards without any type
+
+const rarityRank = (id: string) => RARITIES.findIndex((r) => r.id === id)
+
+const SHOW: Record<string, string> = {
+  all: txt.showAll, owned: txt.showOwned, missing: txt.showMissing,
+  duplicates: txt.showDuplicates, favorites: txt.showFavorites, vintage: txt.vintageOnly,
+}
+// Each order compares two tiles; cards the player doesn't have go last in the
+// ones that only make sense for owned cards.
+const byPlacement = (a: Tile, b: Tile) =>
+  (a.level.placement ?? Infinity) - (b.level.placement ?? Infinity) || a.level.name.localeCompare(b.level.name)
+const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: CardSettings) => number }> = {
+  placement: { label: txt.sortPlacement, compare: byPlacement },
+  newest: { label: txt.sortNewest, compare: (a, b) => (b.stack?.lastAt ?? 0) - (a.stack?.lastAt ?? 0) },
+  oldest: { label: txt.sortOldest, compare: (a, b) => (a.stack?.firstAt ?? Infinity) - (b.stack?.firstAt ?? Infinity) },
+  rarity: { label: txt.sortRarity, compare: (a, b) => rarityRank(b.card.rarity) - rarityRank(a.card.rarity) },
+  type: {
+    label: txt.sortType,
+    compare: (a, b, s) => (b.stack ? typeMultiplier(s, b.card.types) : 0) - (a.stack ? typeMultiplier(s, a.card.types) : 0),
+  },
+  duplicates: { label: txt.sortDuplicates, compare: (a, b) => (b.stack?.count ?? 0) - (a.stack?.count ?? 0) },
+}
+
+export default function CardBrowser({ levels, stacks, settings, ownerUid, deleteFrom }: {
+  levels: Map<number, CardLevel>
+  stacks: Stack[]
+  settings: CardSettings
+  ownerUid: string | undefined // set when the visitor looks at their own cards
+  deleteFrom?: string // whose cards these are, when the visitor may delete them
+}) {
+  const [search, setSearch] = useState('')
+  // Starts with the owned cards; an empty collection shows what there is to collect.
+  const [show, setShow] = useState(stacks.length ? 'owned' : 'all')
+  const [rarities, setRarities] = useState<string[]>([])
+  const [types, setTypes] = useState<string[]>([])
+  const [lists, setLists] = useState(false) // on small screens the lists open with a button
+  const [sort, setSort] = useState('placement')
+  const [group, setGroup] = useState('levels')
+  const [open, setOpen] = useState<{ levelId: number; card: CardId } | null>(null)
+
+  // The tiles of one choice of rarities and types; no choice means any.
+  const tilesOf = useCallback((rarities: string[], types: string[]) => {
+    const byLevel = new Map<number, Stack[]>()
+    for (const s of stacks) byLevel.set(s.levelId, [...(byLevel.get(s.levelId) ?? []), s])
+
+    const q = search.trim().toLowerCase()
+    const fits = (card: CardId) =>
+      (!rarities.length || rarities.includes(card.rarity)) &&
+      (!types.length || (card.types.length ? card.types.some((t) => types.includes(t)) : types.includes(NO_TYPE)))
+    const best = (a: Stack, b: Stack) =>
+      Number(b.favorite) - Number(a.favorite) ||
+      rarityRank(b.rarity) - rarityRank(a.rarity) ||
+      typeMultiplier(settings, b.types) - typeMultiplier(settings, a.types)
+
+    const out: Tile[] = []
+    for (const level of levels.values()) {
+      const owned = byLevel.get(level.levelId) ?? []
+      if (q && !level.name.toLowerCase().includes(q) && !String(level.levelId).includes(q)
+        && !owned.some((s) => hasCopy(s, q))) continue
+      const matching = owned
+        .filter(fits)
+        .filter((s) =>
+          show === 'duplicates' ? s.count > 1
+            : show === 'favorites' ? s.favorite
+              : show === 'vintage' ? isVintage(s, level)
+                : true)
+        .sort(best)
+      if (matching.length && show !== 'missing') {
+        const shown = group === 'levels' ? matching.slice(0, 1) : matching
+        for (const s of shown) {
+          out.push({ key: s.key, level, card: s, stack: s, others: group === 'levels' ? owned.length - 1 : 0 })
+        }
+      }
+      // A level counts as collected with any version, so it is only missing
+      // when no card of it is owned at all.
+      const canMiss = show === 'all' || show === 'missing'
+      if (canMiss && owned.length === 0 && level.onList && level.rarity) {
+        // Shown as the first chosen type that the level can have.
+        const type = !types.length || types.includes(NO_TYPE) ? undefined
+          : CARD_TYPES.find((t) => types.includes(t.id) && (!t.needsAnimation || level.animation))
+        const card = { levelId: level.levelId, rarity: level.rarity, types: type ? [type.id] : [] }
+        if (fits(card)) out.push({ key: `${level.levelId}`, level, card, stack: null, others: 0 })
+      }
+    }
+    return out
+  }, [levels, stacks, settings, search, show, group])
+
+  const tiles = useMemo(() => {
+    const { compare } = SORTS[sort]
+    return tilesOf(rarities, types).sort((a, b) => compare(a, b, settings) || byPlacement(a, b))
+  }, [tilesOf, rarities, types, sort, settings])
+
+  // Next to each filter: how many cards choosing only it would show, the other list as it is.
+  const rarityOptions = useMemo(() => RARITIES.map((r) => (
+    { id: r.id, name: r.name, colours: [r.color], count: tilesOf([r.id], types).length }
+  )), [tilesOf, types])
+  const typeOptions = useMemo(() => [{ id: NO_TYPE, name: txt.noType, colours: ['#3f3f46'] },
+    ...CARD_TYPES.map((t) => ({ id: t.id, name: t.name, colours: TYPE_COLOURS[t.id] ?? ['#d4d4d8', '#52525b'] })),
+  ].map((o) => ({ ...o, count: tilesOf(rarities, [o.id]).length })), [tilesOf, rarities])
+
+  const nothingYet = ![...levels.values()].some((l) => l.rarity)
+  const opened = open && levels.get(open.levelId)
+
+  return (
+    <>
+      <div className={`${panelCls} grid grid-cols-2 sm:grid-cols-4 gap-3 items-end`}>
+        <input
+          type="search"
+          placeholder={txt.searchCards}
+          aria-label={txt.searchCards}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className={`${inputCls} min-w-0`}
+        />
+        <Select label={txt.filterLabel} value={show} onChange={setShow} options={Object.entries(SHOW)} />
+        <Select label={txt.sortLabel} value={sort} onChange={setSort}
+          options={Object.entries(SORTS).map(([id, s]): [string, string] => [id, s.label])} />
+        <Select label={txt.groupLabel} value={group} onChange={setGroup}
+          options={[['levels', txt.groupLevels], ['versions', txt.groupVersions]]} />
+      </div>
+
+      <div className="flex flex-col lg:flex-row gap-4 lg:items-start">
+        <div className="lg:w-56 shrink-0">
+          <Button aria-expanded={lists} onClick={() => setLists(!lists)} className="lg:hidden w-full">
+            {txt.rarityAndType}{rarities.length + types.length > 0 && ` (${rarities.length + types.length})`}
+          </Button>
+          <div className={`${lists ? 'grid mt-3' : 'hidden'} lg:grid lg:mt-0 sm:grid-cols-2 lg:grid-cols-1 gap-4 items-start`}>
+            <FilterList title={txt.rarityLabel} options={rarityOptions} chosen={rarities} onChange={setRarities} />
+            <FilterList title={txt.typeLabel} options={typeOptions} chosen={types} onChange={setTypes} />
+          </div>
+        </div>
+        {tiles.length === 0 ? (
+          <p className="text-neutral-500 text-center py-16 grow">{nothingYet ? txt.noCards : txt.nothing}</p>
+        ) : (
+          <div className="grow min-w-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
+            {tiles.map((tile) => (
+              <button
+                key={tile.key}
+                type="button"
+                onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card })}
+                className="flex flex-col gap-2 text-left rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                <CardView card={tile.card} copyId={tile.stack?.copies[0].id} level={tile.level} missing={!tile.stack} />
+                <span className="flex items-center gap-2 px-1 text-xs text-neutral-400 h-4 w-full">
+                  {tile.stack ? (
+                    <>
+                      <span className="text-white font-bold">×{tile.stack.count}</span>
+                      {tile.stack.favorite && <span className="text-amber-400" title={txt.unfavorite}>★</span>}
+                      {tile.others > 0 && <span className="ml-auto truncate">{txt.moreVersions(tile.others)}</span>}
+                    </>
+                  ) : txt.notOwned}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {open && opened && (
+        <CardDialog
+          key={open.levelId}
+          level={opened}
+          first={open.card}
+          stacks={stacks.filter((s) => s.levelId === open.levelId)}
+          settings={settings}
+          ownerUid={ownerUid}
+          deleteFrom={deleteFrom}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
+  )
+}

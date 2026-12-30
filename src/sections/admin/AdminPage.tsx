@@ -3,12 +3,13 @@ import { Navigate } from 'react-router-dom'
 import { useI18n } from '../../shared/i18n'
 import { useCan } from '../../shared/permissions'
 import SiteControlsSection from './SiteControlsSection'
+import CurrencySection from './CurrencySection'
 import UsersSection from './UsersSection'
 import BadgesSection from './BadgesSection'
 import MergeAccountsSection from './MergeAccountsSection'
 import MotdSection from './MotdSection'
 
-type Tab = 'users' | 'accounts' | 'site' | 'badges' | 'motd'
+type Tab = 'users' | 'accounts' | 'site' | 'currency' | 'badges' | 'motd'
 
 // Hub-wide admin control panel, mounted at /admin. Full site admins
 // (super-admin + administrator role) see every tab. Single-purpose managers
@@ -27,6 +28,7 @@ export default function AdminPage() {
           { id: 'users', label: t.admin_tab_users },
           { id: 'accounts', label: t.admin_tab_accounts },
           { id: 'site', label: t.admin_tab_site },
+          { id: 'currency', label: t.admin_tab_currency },
         ] as { id: Tab; label: string }[])
       : []),
     ...(canManageSite && canAssignRoles ? [{ id: 'badges' as Tab, label: t.admin_tab_badges }] : []),
@@ -44,7 +46,7 @@ export default function AdminPage() {
   return (
     <div className="p-4 flex flex-col gap-4 max-w-2xl mx-auto">
       <h1 className="text-white font-bold text-xl">{t.admin_title}</h1>
-      <div className="flex gap-2 border-b border-neutral-800">
+      <div className="flex flex-wrap gap-x-2 border-b border-neutral-800">
         {tabs.map((tb) => (
           <button
             key={tb.id}
@@ -62,6 +64,7 @@ export default function AdminPage() {
       {activeTab === 'users' && <UsersSection />}
       {activeTab === 'accounts' && <MergeAccountsSection />}
       {activeTab === 'site' && <SiteControlsSection />}
+      {activeTab === 'currency' && <CurrencySection />}
       {activeTab === 'badges' && canAssignRoles && <BadgesSection />}
       {activeTab === 'motd' && <MotdSection />}
     </div>

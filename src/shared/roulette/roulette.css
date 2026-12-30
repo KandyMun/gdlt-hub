@@ -1,0 +1,115 @@
+/* The movement of the reels. Times and distances come from Roulette.tsx. */
+.roulette {
+  --gap: 0.5rem;
+  --w: var(--tile-w, 9rem);
+  --h: var(--tile-h, 6rem);
+  /* Rows run to the left. */
+  --size: var(--w);
+  --x: -1;
+  --y: 0;
+  --fade: 90deg;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding-block: 1rem; /* room for the glow of the results */
+  pointer-events: none;
+  /* Tiles appear and vanish softly at both ends, whatever is behind them. */
+  mask-image: linear-gradient(var(--fade), transparent, #000 22%, #000 78%, transparent);
+}
+/* Columns run down. */
+.roulette[data-columns] {
+  --size: var(--h);
+  --x: 0;
+  --y: 1;
+  --fade: 180deg;
+  flex-direction: row;
+  height: 100%;
+  padding: 0 1rem;
+}
+.roulette-reel {
+  position: relative;
+  height: var(--h);
+  overflow-x: clip;
+}
+.roulette[data-columns] .roulette-reel {
+  width: var(--w);
+  height: 100%;
+  overflow: visible clip;
+}
+/* The line that shows what each reel stops on. It gives way to the result. */
+.roulette-reel::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--gap) / -2) auto calc(var(--gap) / -2) calc(50% - 1px);
+  width: 2px;
+  background: #fde047;
+  box-shadow: 0 0 10px 1px rgb(253 224 71 / 0.6);
+}
+.roulette[data-columns] .roulette-reel::after {
+  inset: calc(50% - 1px) calc(var(--gap) / -2) auto;
+  width: auto;
+  height: 2px;
+}
+.roulette-strip {
+  --step: calc(var(--size) + var(--gap));
+  position: absolute;
+  inset: 0 auto 0 50%;
+  display: flex;
+  gap: var(--gap);
+  transform: translate(calc(var(--x) * (var(--from) * var(--step) + var(--size) / 2)), calc(var(--y) * (var(--from) * var(--step) + var(--size) / 2)));
+}
+.roulette[data-columns] .roulette-strip {
+  inset: auto 0 50%;
+  flex-direction: column-reverse;
+}
+.roulette[data-spinning] .roulette-reel {
+  --stopped: calc(var(--delay) + var(--duration));
+}
+.roulette[data-spinning] .roulette-strip {
+  /* Fast for the first half, then slowly to a stop; the snap goes a little too far and back. */
+  animation:
+    roulette-spin var(--duration) var(--delay) cubic-bezier(0.375, 0.9, 0.2, 1) forwards,
+    roulette-snap var(--snap) var(--stopped) cubic-bezier(0.3, 1.5, 0.6, 1) forwards;
+  will-change: transform;
+}
+.roulette-tile {
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  border-radius: var(--tile-radius, 0);
+}
+.roulette[data-spinning] .roulette-tile {
+  animation: roulette-lost 0.4s var(--stopped) forwards;
+}
+.roulette[data-spinning] .roulette-tile[data-won] {
+  animation: roulette-won 0.4s var(--stopped) forwards;
+}
+.roulette[data-spinning] .roulette-reel::after {
+  animation: roulette-line 0.4s calc(var(--stopped) + var(--snap)) forwards;
+}
+
+/* Each moves the middle of a tile to the middle of the reel: --to is where the reel
+   stops by itself, --won the result. */
+@keyframes roulette-spin {
+  to { transform: translate(calc(var(--x) * (var(--to) * var(--step) + var(--size) / 2)), calc(var(--y) * (var(--to) * var(--step) + var(--size) / 2))); }
+}
+@keyframes roulette-snap {
+  from { transform: translate(calc(var(--x) * (var(--to) * var(--step) + var(--size) / 2)), calc(var(--y) * (var(--to) * var(--step) + var(--size) / 2))); }
+  to { transform: translate(calc(var(--x) * (var(--won) * var(--step) + var(--size) / 2)), calc(var(--y) * (var(--won) * var(--step) + var(--size) / 2))); }
+}
+@keyframes roulette-lost {
+  to { opacity: 0.3; }
+}
+@keyframes roulette-won {
+  to { box-shadow: 0 0 0 2px var(--glow, #fff), 0 0 18px 2px var(--glow, #fff); }
+}
+@keyframes roulette-line {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roulette[data-spinning] :is(.roulette-strip, .roulette-tile),
+  .roulette[data-spinning] .roulette-reel::after {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+  }
+}

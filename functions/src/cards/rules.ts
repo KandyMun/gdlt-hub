@@ -1,0 +1,319 @@
+// The rules of the card game: rarities, card types, prices, odds and the small
+// calculations built on them.
+//
+// This file is used by BOTH the Cloud Functions and the website (through
+// src/sections/cards/rules.ts), so it must stay free of imports. The server is
+// what decides; the website only uses it to show the same numbers.
+//
+// The numbers below are starting values. An administrator can change them on
+// the site (Pakeliai → Administravimas → Nustatymai) without touching this file.
+
+// Where the card functions run: next to the database, which is in Europe, because one
+// request makes several trips to it. After changing this, deploy the card functions
+// and delete the ones left in the old region (see src/sections/cards/README.md).
+export const CARDS_REGION = 'europe-west1'
+
+// ─── Rarities, from most common to rarest ────────────────────────────────────
+// `id` is saved on every owned card: never change the id of an existing rarity.
+
+export interface Rarity {
+  id: string
+  name: string
+  color: string
+  weight: number // how often it drops, relative to the other rarities
+  sell: number // currency for selling one card
+  points: number // collection points for one card
+}
+
+export const RARITIES: Rarity[] = [
+  { id: 'common', name: 'Įprasta', color: '#a8b0bd', weight: 50, sell: 4, points: 10 },
+  { id: 'uncommon', name: 'Neįprasta', color: '#4ade80', weight: 25, sell: 8, points: 25 },
+  { id: 'rare', name: 'Reta', color: '#60a5fa', weight: 14, sell: 15, points: 60 },
+  { id: 'epic', name: 'Epinė', color: '#c084fc', weight: 7, sell: 35, points: 150 },
+  { id: 'legendary', name: 'Legendinė', color: '#fbbf24', weight: 3, sell: 90, points: 400 },
+  { id: 'mythic', name: 'Mistinė', color: '#fb5a6e', weight: 1, sell: 250, points: 1000 },
+]
+
+// ─── Card types, from lowest to highest ──────────────────────────────────────
+// `id` is saved on every owned card: never change the id of an existing type.
+// To add a type, add a line here and its look in src/sections/cards/effects.tsx.
+
+export interface CardType {
+  id: string
+  name: string
+  chance: number // percent chance for a drawn card to get this type
+  multiplier: number // points multiplier; several types multiply each other
+  sellMultiplier: number // the same for the currency a card sells for
+  exclusive?: boolean // never combined with other types
+  needsAnimation?: boolean // exists only for levels with an uploaded animation
+}
+
+export const CARD_TYPES: CardType[] = [
+  { id: 'shiny', name: 'Blizgi', chance: 10, multiplier: 1.2, sellMultiplier: 1.2 },
+  { id: 'foil', name: 'Folija', chance: 6, multiplier: 1.5, sellMultiplier: 1.5 },
+  { id: 'holo', name: 'Holografinė', chance: 4, multiplier: 2, sellMultiplier: 2 },
+  { id: 'lenticular', name: 'Lentikuliarinė', chance: 3, multiplier: 2.5, sellMultiplier: 2.5 },
+  { id: 'fullart', name: 'Pilna', chance: 1.5, multiplier: 3, sellMultiplier: 3 },
+  { id: 'negative', name: 'Negatyvi', chance: 0.8, multiplier: 5, sellMultiplier: 5 },
+  { id: 'special', name: 'Speciali', chance: 0.4, multiplier: 10, sellMultiplier: 10, exclusive: true, needsAnimation: true },
+]
+
+// ─── Settings ────────────────────────────────────────────────────────────────
+
+export interface CardSettings {
+  packPrice: number
+  packSize: number
+  startBalance: number // what a new player begins with
+  refillAmount: number // added every `refillSeconds`…
+  refillSeconds: number
+  refillCap: number // …until the balance reaches this
+  duplicateShare: number // percent of the previous copy's points that each further copy gives
+  rarities: Record<string, { weight: number; sell: number; points: number }>
+  types: Record<string, { chance: number; multiplier: number; sellMultiplier: number }>
+}
+
+export const DEFAULT_SETTINGS: CardSettings = {
+  packPrice: 100,
+  packSize: 5,
+  startBalance: 500,
+  refillAmount: 10,
+  refillSeconds: 30 * 60,
+  refillCap: 500,
+  duplicateShare: 50,
+  rarities: Object.fromEntries(
+    RARITIES.map((r) => [r.id, { weight: r.weight, sell: r.sell, points: r.points }]),
+  ),
+  types: Object.fromEntries(
+    CARD_TYPES.map((t) => [t.id, { chance: t.chance, multiplier: t.multiplier, sellMultiplier: t.sellMultiplier }]),
+  ),
+}
+
+function num(v: unknown, fallback: number, min: number, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
+}
+function int(v: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(num(v, fallback, min, max))
+}
+
+const MAX = 1_000_000
+
+// Turn whatever is stored (or sent) into complete, sane settings. Anything
+// missing falls back to the defaults, so a newly added rarity or type works
+// before anyone has opened the settings page.
+export function readSettings(raw: unknown): CardSettings {
+  // `refillMinutes` is how the interval was saved before it was set in seconds.
+  const s = (raw ?? {}) as Partial<CardSettings> & { refillMinutes?: number }
+  const seconds = s.refillSeconds ?? (typeof s.refillMinutes === 'number' ? s.refillMinutes * 60 : undefined)
+  const d = DEFAULT_SETTINGS
+  return {
+    packPrice: int(s.packPrice, d.packPrice, 0, MAX),
+    packSize: int(s.packSize, d.packSize, 1, 10),
+    startBalance: int(s.startBalance, d.startBalance, 0, MAX),
+    refillAmount: int(s.refillAmount, d.refillAmount, 0, MAX),
+    refillSeconds: int(seconds, d.refillSeconds, 1, 60 * 60 * 24 * 7),
+    refillCap: int(s.refillCap, d.refillCap, 0, MAX),
+    duplicateShare: num(s.duplicateShare, d.duplicateShare, 0, 100),
+    rarities: Object.fromEntries(
+      RARITIES.map((r) => {
+        const v = s.rarities?.[r.id]
+        return [r.id, {
+          weight: num(v?.weight, r.weight, 0, MAX),
+          sell: int(v?.sell, r.sell, 0, MAX),
+          points: int(v?.points, r.points, 0, MAX),
+        }]
+      }),
+    ),
+    types: Object.fromEntries(
+      CARD_TYPES.map((t) => {
+        const v = s.types?.[t.id]
+        return [t.id, {
+          chance: num(v?.chance, t.chance, 0, 100),
+          multiplier: num(v?.multiplier, t.multiplier, 1, 1000),
+          sellMultiplier: num(v?.sellMultiplier, t.sellMultiplier, 1, 1000),
+        }]
+      }),
+    ),
+  }
+}
+
+// ─── What a card is ──────────────────────────────────────────────────────────
+// A card = level + rarity + set of types. Two cards with the same three are
+// duplicates (copies of the same card). The rarity is part of the card, which is what lets old ("vintage")
+// cards keep theirs when staff change a level's rarity.
+
+export interface CardId {
+  levelId: number
+  rarity: string
+  types: string[]
+}
+
+export const isRarity = (id: unknown): id is string => RARITIES.some((r) => r.id === id)
+
+// Clean list of types: known ones only, no repeats, exclusive ones alone.
+// Sorted by id (not by hierarchy) so reordering CARD_TYPES never changes keys.
+export function cleanTypes(types: string[]): string[] {
+  const known = CARD_TYPES.filter((t) => types.includes(t.id))
+  const alone = known.find((t) => t.exclusive)
+  return alone ? [alone.id] : known.map((t) => t.id).sort()
+}
+
+// Text key of a card, also its document id: "82051808_rare_foil-holo".
+export function cardKey(c: CardId): string {
+  return `${c.levelId}_${c.rarity}_${cleanTypes(c.types).join('-') || 'base'}`
+}
+
+export function parseCardKey(key: unknown): CardId | null {
+  if (typeof key !== 'string') return null
+  const m = key.match(/^(\d{1,12})_([a-z]+)_([a-z-]+)$/)
+  if (!m || !isRarity(m[2])) return null
+  const card = { levelId: Number(m[1]), rarity: m[2], types: m[3] === 'base' ? [] : m[3].split('-') }
+  return cardKey(card) === key ? card : null
+}
+
+// One physical card. Every copy has its own id, which is printed on it and stays
+// the same when the card is traded.
+export interface Copy {
+  id: string // "7K3F-9QXM-2B8D"
+  at: number // when its owner got it, ms
+  drawnAt: number // when it came out of a pack, ms
+}
+
+// Points at one copy: which card it is, and which of its copies.
+export interface CopyRef {
+  key: string
+  id: string
+}
+
+export const TRADE_MAX = 50 // cards on one side of a trade
+export const SELL_MAX = 200 // cards sold in one request
+export const OPEN_MAX = 20 // packs opened in one request
+
+// ─── Values ──────────────────────────────────────────────────────────────────
+
+export function typeMultiplier(s: CardSettings, types: string[]): number {
+  return cleanTypes(types).reduce((m, id) => m * s.types[id].multiplier, 1)
+}
+
+export function cardPoints(s: CardSettings, c: { rarity: string; types: string[] }): number {
+  return Math.round((s.rarities[c.rarity]?.points ?? 0) * typeMultiplier(s, c.types))
+}
+
+export function sellValue(s: CardSettings, c: { rarity: string; types: string[] }): number {
+  const times = cleanTypes(c.types).reduce((m, id) => m * s.types[id].sellMultiplier, 1)
+  return Math.round((s.rarities[c.rarity]?.sell ?? 0) * times)
+}
+
+// Points a player gets for owning `count` copies of one card. The first copy gives
+// all of its points and every further one only a share of the copy before it: with
+// a share of 50 % that is 100 %, 50 %, 25 % and so on.
+export function stackPoints(s: CardSettings, c: { rarity: string; types: string[] }, count: number): number {
+  if (count <= 0) return 0
+  const share = s.duplicateShare / 100
+  const copies = share === 1 ? count : (1 - share ** count) / (1 - share)
+  return Math.round(cardPoints(s, c) * copies)
+}
+
+// What a trade does to one player's points: how many the copies given away take with
+// them and how many the received ones bring. Both depend on how many copies of the
+// same card the player has (`owned`), because further copies are worth less.
+export interface PointChange {
+  lost: number
+  won: number
+}
+
+export function tradePoints(
+  s: CardSettings, owned: (key: string) => number, give: CopyRef[], get: CopyRef[],
+): PointChange {
+  const change = { lost: 0, won: 0 }
+  for (const key of new Set([...give, ...get].map((c) => c.key))) {
+    const card = parseCardKey(key)
+    if (!card) continue
+    const before = owned(key)
+    const left = Math.max(0, before - give.filter((c) => c.key === key).length)
+    const after = left + get.filter((c) => c.key === key).length
+    change.lost += stackPoints(s, card, before) - stackPoints(s, card, left)
+    change.won += stackPoints(s, card, after) - stackPoints(s, card, left)
+  }
+  return change
+}
+
+// ─── Currency refill ─────────────────────────────────────────────────────────
+// Nothing runs in the background: the balance is worked out from the time that
+// passed. At or above the cap the refill is paused and the clock stands still.
+
+export interface Wallet {
+  balance: number
+  refillAt: number // time the current refill step started, ms
+}
+
+export function refill(w: Wallet, s: CardSettings, now: number): Wallet {
+  if (w.balance >= s.refillCap) return { balance: w.balance, refillAt: now }
+  const step = s.refillSeconds * 1000
+  const steps = Math.max(0, Math.floor((now - w.refillAt) / step))
+  const balance = Math.min(s.refillCap, w.balance + steps * s.refillAmount)
+  return { balance, refillAt: balance >= s.refillCap ? now : w.refillAt + steps * step }
+}
+
+// ─── Drawing cards ───────────────────────────────────────────────────────────
+
+export interface PoolCard {
+  levelId: number
+  rarity: string
+  hasAnimation: boolean
+}
+
+// Chance (0–1) of each rarity, counting only rarities that have cards.
+export function rarityOdds(pool: PoolCard[], s: CardSettings): Record<string, number> {
+  const weights = RARITIES.map((r) => ({
+    id: r.id,
+    w: pool.some((c) => c.rarity === r.id) ? s.rarities[r.id].weight : 0,
+  }))
+  const total = weights.reduce((sum, x) => sum + x.w, 0)
+  return Object.fromEntries(weights.map((x) => [x.id, total > 0 ? x.w / total : 0]))
+}
+
+// Average currency from selling every card of one pack. If this reaches the
+// pack price, players can open packs forever.
+export function packSellValue(pool: PoolCard[], s: CardSettings): number {
+  const odds = rarityOdds(pool, s)
+  // How many times the types raise the price on average, drawn as in drawCard below.
+  const raise = (hasAnimation: boolean) => {
+    const usable = CARD_TYPES.filter((t) => !t.needsAnimation || hasAnimation)
+      .map((t) => ({ alone: !!t.exclusive, p: Math.min(1, s.types[t.id].chance / 100), times: s.types[t.id].sellMultiplier }))
+    const mixed = usable.filter((t) => !t.alone).reduce((m, t) => m * (1 + t.p * (t.times - 1)), 1)
+    return usable.filter((t) => t.alone).reduceRight((rest, t) => t.p * t.times + (1 - t.p) * rest, mixed)
+  }
+  const still = raise(false)
+  const animated = raise(true)
+  return s.packSize * RARITIES.reduce((sum, r) => {
+    const cards = pool.filter((c) => c.rarity === r.id)
+    if (cards.length === 0) return sum
+    const share = cards.filter((c) => c.hasAnimation).length / cards.length
+    return sum + odds[r.id] * s.rarities[r.id].sell * (share * animated + (1 - share) * still)
+  }, 0)
+}
+
+// Draw one card. `rand` returns a number from 0 up to (not including) 1.
+// Returns null when there is nothing to draw.
+export function drawCard(pool: PoolCard[], s: CardSettings, rand: () => number): CardId | null {
+  const odds = rarityOdds(pool, s)
+  const possible = RARITIES.filter((r) => odds[r.id] > 0)
+  if (possible.length === 0) return null
+
+  let roll = rand()
+  let rarity = possible[possible.length - 1].id
+  for (const r of possible) {
+    if (roll < odds[r.id]) { rarity = r.id; break }
+    roll -= odds[r.id]
+  }
+  const level = pool.filter((c) => c.rarity === rarity)
+  const picked = level[Math.floor(rand() * level.length)]
+
+  // Exclusive types are tried first; otherwise every type rolls on its own, so
+  // combinations come up naturally.
+  const hit = (t: CardType) => rand() * 100 < s.types[t.id].chance
+  const usable = CARD_TYPES.filter((t) => !t.needsAnimation || picked.hasAnimation)
+  const alone = usable.filter((t) => t.exclusive).find(hit)
+  const types = alone ? [alone.id] : usable.filter((t) => !t.exclusive).filter(hit).map((t) => t.id)
+  return { levelId: picked.levelId, rarity, types: cleanTypes(types) }
+}

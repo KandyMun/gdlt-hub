@@ -1,0 +1,54 @@
+import { useMemo, useState } from 'react'
+import { RARITIES } from '../rules'
+import { typeNames, useStacks, type CardLevel } from '../data'
+import { txt } from '../text'
+
+const SHOWN = 5
+
+const rank = (rarity: string) => RARITIES.findIndex((r) => r.id === rarity)
+
+// The last cards this player drew from packs, each with a dot in the colour of its
+// rarity. While `paused` the list stays as it was, so that it doesn't give away the
+// cards of a pack that is being opened.
+export default function RecentPulls({ uid, levels, paused }: {
+  uid: string
+  levels: Map<number, CardLevel>
+  paused: boolean
+}) {
+  const { stacks, loaded } = useStacks(uid)
+  const latest = useMemo(
+    () => stacks
+      // A card received in a trade came to this player later than it was drawn.
+      .flatMap((s) => s.copies.filter((c) => c.at === c.drawnAt).map((c) => ({ ...c, card: s })))
+      .sort((a, b) => b.drawnAt - a.drawnAt || rank(b.card.rarity) - rank(a.card.rarity))
+      .slice(0, SHOWN),
+    [stacks],
+  )
+  const [shown, setShown] = useState(latest)
+  if (!paused && shown !== latest) setShown(latest)
+
+  return (
+    <section className="w-full rounded-2xl border border-neutral-800 px-4 pt-4 pb-2">
+      <h2 className="text-neutral-400 text-xs font-bold uppercase tracking-wider">{txt.recent}</h2>
+      {loaded && shown.length === 0 && <p className="text-neutral-500 text-sm mt-2">{txt.recentNone}</p>}
+      <ul className="mt-2 flex flex-col">
+        {shown.map(({ id, card }) => {
+          const rarity = RARITIES.find((r) => r.id === card.rarity)
+          return (
+            <li key={id} className="flex items-center gap-3 py-2 border-t border-neutral-800/70 text-sm">
+              <span
+                role="img"
+                aria-label={rarity?.name}
+                title={rarity?.name}
+                className="size-3 shrink-0 rounded-full"
+                style={{ background: rarity?.color }}
+              />
+              <span className="text-white font-medium truncate">{levels.get(card.levelId)?.name ?? card.levelId}</span>
+              <span className="ml-auto text-neutral-400 text-xs text-right">{typeNames(card.types)}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

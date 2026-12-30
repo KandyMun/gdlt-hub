@@ -10,6 +10,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "admin": "node scripts/admin.js",
+    "emulators": "npm --prefix functions run build && npx firebase-tools@16 emulators:start --project demo-gdlt-hub",
+    "emulators:seed": "node scripts/seed-emulator.mjs",
+    "dev:emulator": "vite --mode emulator",
     "deploy:functions": "npm --prefix functions run build && firebase deploy --only functions"
   },
   "dependencies": {

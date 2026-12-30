@@ -9,6 +9,7 @@ import AboutPage from './sections/home/AboutPage'
 import ChangelogPage from './sections/home/ChangelogPage'
 import ProfilePage from './sections/profile/ProfilePage'
 import LtclPage from './sections/ltcl/LtclPage'
+import CardsPage from './sections/cards/CardsPage'
 import BountyBoardPage from './sections/bounties/BountyBoardPage'
 import AchievementsPage from './sections/achievements/AchievementsPage'
 import UserSearch from './sections/home/UserSearch'
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="/u/:username" element={<ProfilePage />} />
         <Route path="/user-search" element={<UserSearch />} />
         <Route path="/ltcl/*" element={<LtclPage />} />
+        <Route path="/packs/*" element={<CardsPage />} />
         <Route path="/bounty-board" element={<BountyBoardPage />} />
         <Route path="/achievements" element={<AchievementsPage />} />
         {/* Hub-wide admin panel. Self-gates on the manage_site capability. */}
