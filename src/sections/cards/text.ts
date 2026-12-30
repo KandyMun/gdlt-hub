@@ -208,7 +208,7 @@ export const txt = {
 
   // The rarest cards and who has them
   rarestTitle: 'Rečiausios kortos',
-  rarestNote: 'Žaidėjų turimos kortos, kurias sunkiausia ištraukti. Sąrašas atnaujinamas kas 10 minučių.',
+  rarestNote: 'Žaidėjų turimos kortos, kurias sunkiausia ištraukti. Naujos kortos čia atsiranda maždaug po minutės.',
   rarestNone: 'Dar niekas neturi nė vienos kortos.',
   rarestFailed: 'Kortų užkrauti nepavyko. Pabandyk vėliau.',
   findTitle: 'Kortų paieška',

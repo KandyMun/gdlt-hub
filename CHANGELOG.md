@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.8.2.1] - 2026-12-31
+
+### Pakeista
+- Rečiausių kortų sąrašas atnaujinamas kas minutę, o ne kas 10 minučių.
+
 ## [v0.8.2] - 2026-12-30
 
 ### Pridėta
