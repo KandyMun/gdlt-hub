@@ -54,6 +54,24 @@ export function Select({ label, value, onChange, options }: {
   )
 }
 
+// How many copies of one card are picked, with buttons for fewer and more.
+export function Stepper({ n, max, full = false, onFewer, onMore }: {
+  n: number
+  max: number
+  full?: boolean // no more can be added, whatever the number
+  onFewer: () => void
+  onMore: () => void
+}) {
+  const cls = 'size-5 rounded bg-neutral-700 hover:bg-neutral-600 disabled:opacity-40 leading-none'
+  return (
+    <span className="flex items-center justify-between w-full text-white font-semibold tabular-nums">
+      <button type="button" aria-label={txt.fewer} onClick={onFewer} className={cls}>−</button>
+      {n}/{max}
+      <button type="button" aria-label={txt.more} disabled={full || n === max} onClick={onMore} className={cls}>+</button>
+    </span>
+  )
+}
+
 export function RarityName({ id }: { id: string }) {
   const r = RARITIES.find((x) => x.id === id)
   return <span className="font-semibold" style={{ color: r?.color }}>{r?.name ?? id}</span>

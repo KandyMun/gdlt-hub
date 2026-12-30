@@ -3,6 +3,7 @@ import CollectionPage from './CollectionPage'
 import PacksPage from './PacksPage'
 import TradesPage from './TradesPage'
 import CollectorsPage from './CollectorsPage'
+import RarestPage from './RarestPage'
 import CardsAdminPage from './admin/CardsAdminPage'
 import { useCardsRefused } from './data'
 import { txt } from './text'
@@ -19,6 +20,7 @@ export default function CardsPage() {
         <Route path="collection" element={<CollectionPage />} />
         <Route path="u/:username" element={<CollectionPage />} />
         <Route path="trades" element={<TradesPage />} />
+        <Route path="rarest" element={<RarestPage />} />
         <Route path="collectors" element={<CollectorsPage />} />
         <Route path="admin" element={<CardsAdminPage />} />
         <Route path="*" element={<Navigate to="/packs" replace />} />

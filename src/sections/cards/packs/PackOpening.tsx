@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RARITIES, type CardSettings, type PoolCard } from '../rules'
-import type { CardLevel, DrawnCard } from '../data'
+import { poolOf, type CardLevel, type DrawnCard } from '../data'
 import { txt } from '../text'
 import { Button, Dialog } from '../ui'
 import CardView from '../CardView'
@@ -51,6 +51,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
 }) {
   const [step, setStep] = useState<Step>(() => (calm() ? ALL : { nth: 0, stage: 'tear', at: 0 }))
   const many = packs > 1
+  const pool = useMemo(() => poolOf(levels), [levels])
   const shown = (list?: DrawnCard[] | null) => list?.flatMap((card) => {
     const level = levels.get(card.levelId)
     return level ? [{ card, level }] : []
@@ -82,7 +83,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
     <Dialog wide bare={!!roulette && stage !== 'all'} title={!many ? pack.name : stage === 'all' ? `${pack.name} × ${packs}` : `${pack.name} · ${nth + 1} / ${packs}`} onClose={stage === 'all' ? onClose : skip}>
       {stage === 'all' ? (
         <div className="po-all">
-          {all && <OpenedCards cards={all} settings={settings} many={many} />}
+          {all && <OpenedCards cards={all} pool={pool} settings={settings} many={many} />}
           <div className="po-buttons">{children}</div>
         </div>
       ) : roulette ? (

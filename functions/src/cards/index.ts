@@ -2,6 +2,7 @@
 // cards or currency happens in here, never in the browser. They run in CARDS_REGION (rules.ts).
 export { openCardPack } from './packs'
 export { sellCards } from './sell'
+export { rarestCards } from './rarest'
 export { deleteCards } from './remove'
 export { createCardTrade, answerCardTrade } from './trades'
 export { saveCards, saveCardSettings, fillCardInfo } from './staff'

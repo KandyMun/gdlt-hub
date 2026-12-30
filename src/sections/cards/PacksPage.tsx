@@ -15,6 +15,7 @@ import OpenMany from './packs/OpenMany'
 import PackOpening from './packs/PackOpening'
 import OddsGauge from './packs/OddsGauge'
 import SellPulled from './packs/SellPulled'
+import PointsAfter from './packs/PointsAfter'
 import RecentPulls from './packs/RecentPulls'
 import { rollRoulette } from './packs/roulette'
 
@@ -28,7 +29,13 @@ export default function PacksPage() {
   const settings = useCardSettings()
   const wallet = useWallet()
   const [at, setAt] = useState(0)
-  const [opening, setOpening] = useState<{ n: number; packs: number; cards: DrawnCard[] | null; roulette: boolean } | null>(null)
+  const [opening, setOpening] = useState<{
+    n: number
+    packs: number
+    cards: DrawnCard[] | null
+    points?: { before: number; after: number }
+    roulette: boolean
+  } | null>(null)
   const [browsing, setBrowsing] = useState(false) // whether all cards of the pack are being looked at
   const [many, setMany] = useState(false) // whether the number of packs is being chosen
   const [error, setError] = useState('')
@@ -44,8 +51,8 @@ export default function PacksPage() {
     const roulette = rollRoulette() // once, for all the packs
     setOpening((o) => ({ n: (o?.n ?? 0) + 1, packs, cards: null, roulette }))
     try {
-      const { cards } = await openPack({ count: packs })
-      setOpening((o) => o && { ...o, cards })
+      const { cards, points } = await openPack({ count: packs })
+      setOpening((o) => o && { ...o, cards, points })
     } catch (e) {
       setError(errorText(e))
       setOpening(null)
@@ -122,7 +129,8 @@ export default function PacksPage() {
           onClose={() => setOpening(null)}
         >
           <Button look="main" disabled={!affordable} onClick={() => open()}>{txt.openAgain} ({price})</Button>
-          {opening.cards && <SellPulled cards={opening.cards} settings={settings} />}
+          {opening.points && <PointsAfter {...opening.points} />}
+          {opening.cards && <SellPulled cards={opening.cards} levels={levels} settings={settings} />}
           <Button disabled={!affordable} onClick={() => { setOpening(null); setMany(true) }}>{txt.openMany}</Button>
           <Button onClick={() => setOpening(null)}>{txt.close}</Button>
         </PackOpening>

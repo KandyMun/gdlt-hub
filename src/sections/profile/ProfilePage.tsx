@@ -14,6 +14,7 @@ import ProfileShowcase from './ProfileShowcase'
 import DemonlistCarousel from './DemonlistCarousel'
 import LtclStats from '../ltcl/LtclStats'
 import FavoriteCards from '../cards/FavoriteCards'
+import OfferTrade from '../cards/OfferTrade'
 import GdStats from './GdStats'
 import BadgePill from '../../shared/BadgePill'
 import { useBadges, type Badge } from '../../shared/badges'
@@ -314,6 +315,7 @@ export default function ProfilePage() {
           </p>
         )}
         {showOwnerControls && <p className="text-neutral-600 text-xs mt-1">{t.profile_your_profile}</p>}
+        <OfferTrade uid={profile.uid} username={profile.username} />
         {picError && <p className="text-red-400 text-sm mt-2">{picError}</p>}
       </div>
 

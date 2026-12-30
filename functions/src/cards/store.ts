@@ -16,6 +16,7 @@ import {
 //   cardPlayers/{uid}/stacks/{key}    owned cards; the copies of one card share a
 //                                     document and are listed in `copies`
 //   cardTrades/{id}                   trade offers
+//   cardStats/rarestByTypes           the rarest cards anyone has (rarest.ts); not read directly
 
 export const settingsRef = db.collection('cardSettings').doc('main')
 export const cardRef = (levelId: number) => db.collection('cards').doc(String(levelId))
@@ -133,6 +134,10 @@ export class Collection {
     )
   }
 
+  get points(): number {
+    return Math.max(0, Math.round(this.score))
+  }
+
   count(key: string): number {
     return this.stacks.get(key)?.copies.length ?? 0
   }
@@ -204,7 +209,7 @@ export class Collection {
       balance: this.balance,
       earned: this.earned,
       refillAt: this.refillAt,
-      score: Math.max(0, Math.round(this.score)),
+      score: this.points,
       levels: this.levels,
       packsOpened: this.packsOpened,
     })

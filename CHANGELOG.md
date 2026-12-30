@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.8.2] - 2026-12-30
+
+### Pridėta
+- „Kortų paieška“ — naujas puslapis pakelių skiltyje, kuriame galima surasti, kas turi bet kurią norimą kortą, filtruoti pagal retumą ir tipus ir iš karto pasiūlyti mainus. Ten pat rodomos rečiausios žaidėjų turimos kortos ir kas jas turi.
+- Mainuose prie kiekvienos kortos rodoma, ar ji tau nauja, ar atiduodi paskutinę jos kopiją ir kiek kopijų turėsi po mainų.
+- Kolekcijoje galima pasirinkti kelias kortas ir parduoti jas vienu metu.
+- Mainuose prie kiekvienos kortos rodoma, kiek taškų ji verta.
+- Mainuose kortas galima rikiuoti pagal retumą ir tipus didėjančia arba mažėjančia tvarka ir filtruoti pagal kelis tipus iš karto. Paieška ir filtrai kiekvieno žaidėjo kortoms atskiri.
+- Kito žaidėjo profilyje yra mygtukas „Siūlyti mainus“.
+- Prieš parduodant kelias kortas parodoma, kurios bus parduotos ir už kiek, nuo brangiausios iki pigiausios.
+- Atidarius pakelius rodoma, kaip pasikeitė kolekcijos taškai, o prie rečiausios kortos — tikimybė ją ištraukti.
+
+### Pakeista
+- Atidarius kelis pakelius iš karto rečiausia korta pažymima ir rodoma pirma.
+- Parduodant dublikatus aiškiau nurodyta, kurios kortos parduodamos ir kurios paliekamos.
+- Parduodant dublikatus, vintažinės kortos nebeparduodamos.
+
+### Pataisyta
+- Greitai atidarant pakelius, atverčiama korta kai kuriose naršyklėse nebetampa juodu siluetu.
+
 ## [v0.8.1] - 2026-12-30
 
 ### Pridėta

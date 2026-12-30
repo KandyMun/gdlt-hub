@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CARD_TYPES, RARITIES, cardKey, cardPoints, sellValue, typeMultiplier, type CardId, type CardSettings } from './rules'
+import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
 import { hasCopy, isVintage, poolOf, setFavorite, type CardLevel, type Stack } from './data'
 import { errorText, txt } from './text'
-import { Button, Select, inputCls, panelCls } from './ui'
+import { Button, Select, Stepper, inputCls, panelCls } from './ui'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 import FilterList from './FilterList'
+import SellPicked from './SellPicked'
 import TypeDots from './TypeDots'
 import { TYPE_COLOURS } from './effects'
-import { exactChance } from './packs/odds'
 
 // One tile of the grid: a level (showing its best matching card) or, in the
 // "every version" view, a single card.
@@ -70,23 +70,68 @@ function FavoriteStar({ stack, ownerUid, onError }: { stack: Stack; ownerUid: st
   )
 }
 
-export default function CardBrowser({ levels, stacks, settings, ownerUid, deleteFrom }: {
+// A card that can be picked for selling; `n` of its copies are.
+function PickTile({ stack, level, n, onToggle, onFewer, onMore }: {
+  stack: Stack
+  level: CardLevel
+  n: number
+  onToggle: (stack: Stack, n: number) => void
+  onFewer: (stack: Stack) => void
+  onMore: (stack: Stack) => void
+}) {
+  return (
+    <div className={`relative rounded-xl p-1 -m-1 ${n ? 'bg-violet-600/40 ring-2 ring-violet-500' : 'hover:bg-neutral-800'}`}>
+      <button type="button" aria-pressed={n > 0} onClick={() => onToggle(stack, n)} className="block w-full rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+        <CardView card={stack} copyId={stack.copies[0].id} level={level} />
+      </button>
+      <div className="flex items-center gap-2 px-1 mt-2 h-5 text-xs text-neutral-400">
+        {n > 0 && stack.count > 1
+          ? <Stepper n={n} max={stack.count} onFewer={() => onFewer(stack)} onMore={() => onMore(stack)} />
+          : <><span className="text-white font-bold">×{stack.count}</span><TypeDots types={stack.types} /></>}
+      </div>
+      <FavoriteStar stack={stack} ownerUid={undefined} onError={() => {}} />
+    </div>
+  )
+}
+
+export default function CardBrowser({ levels, stacks, settings, ownerUid, deleteFrom, picked: pickedBefore, onPick }: {
   levels: Map<number, CardLevel>
   stacks: Stack[]
   settings: CardSettings
   ownerUid: string | undefined // set when the visitor looks at their own cards
   deleteFrom?: string // whose cards these are, when the visitor may delete them
+  picked: CopyRef[] | null // while the owner picks cards to sell
+  onPick: (picked: CopyRef[] | null) => void
 }) {
   const [search, setSearch] = useState('')
   // Starts with the owned cards; an empty collection shows what there is to collect.
-  const [show, setShow] = useState(stacks.length ? 'owned' : 'all')
+  const [showChosen, setShow] = useState(stacks.length ? 'owned' : 'all')
   const [rarities, setRarities] = useState<string[]>([])
   const [types, setTypes] = useState<string[]>([])
   const [lists, setLists] = useState(false) // on small screens the lists open with a button
   const [sort, setSort] = useState('placement')
-  const [group, setGroup] = useState('levels')
+  const [groupChosen, setGroup] = useState('levels')
   const [error, setError] = useState('')
   const [open, setOpen] = useState<{ levelId: number; card: CardId } | null>(null)
+
+  // While picking, every owned version stands on its own and nothing else is shown.
+  const picking = pickedBefore !== null
+  const show = picking && (showChosen === 'all' || showChosen === 'missing') ? 'owned' : showChosen
+  const group = picking ? 'versions' : groupChosen
+  // Copies that are gone since (sold or traded away) are no longer picked.
+  const picked = useMemo(() => {
+    const ids = new Set(stacks.flatMap((s) => s.copies.map((c) => c.id)))
+    return (pickedBefore ?? []).filter((p) => ids.has(p.id))
+  }, [pickedBefore, stacks])
+  // The newest copies go first, so that the oldest stays.
+  function pickOne(s: Stack) {
+    const next = s.copies.filter((c) => !picked.some((p) => p.id === c.id)).pop()
+    if (next) onPick([...picked, { key: s.key, id: next.id }])
+  }
+  function unpickOne(s: Stack) {
+    const last = picked.filter((p) => p.key === s.key).pop()
+    onPick(picked.filter((p) => p !== last))
+  }
 
   const pool = useMemo(() => poolOf(levels), [levels])
   // How hard a card is to draw: one in how many. 0 for cards that packs no longer hold, so
@@ -175,11 +220,14 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           onChange={(e) => setSearch(e.target.value)}
           className={`${inputCls} min-w-0`}
         />
-        <Select label={txt.filterLabel} value={show} onChange={setShow} options={Object.entries(SHOW)} />
+        <Select label={txt.filterLabel} value={show} onChange={setShow}
+          options={Object.entries(SHOW).filter(([id]) => !picking || (id !== 'all' && id !== 'missing'))} />
         <Select label={txt.sortLabel} value={sort} onChange={setSort}
           options={Object.entries(SORTS).map(([id, s]): [string, string] => [id, s.label])} />
-        <Select label={txt.groupLabel} value={group} onChange={setGroup}
-          options={[['levels', txt.groupLevels], ['versions', txt.groupVersions]]} />
+        {!picking && (
+          <Select label={txt.groupLabel} value={group} onChange={setGroup}
+            options={[['levels', txt.groupLevels], ['versions', txt.groupVersions]]} />
+        )}
       </div>
 
       {error && <p className="text-red-400 text-sm">{error}</p>}
@@ -197,7 +245,13 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           <p className="text-neutral-500 text-center py-16 grow">{nothingYet ? txt.noCards : txt.nothing}</p>
         ) : (
           <div className="grow min-w-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
-            {tiles.map((tile) => (
+            {tiles.map((tile) => picking && tile.stack ? (
+              <PickTile
+                key={tile.key} stack={tile.stack} level={tile.level} n={picked.filter((p) => p.key === tile.key).length}
+                onToggle={(s, n) => (n ? onPick(picked.filter((p) => p.key !== s.key)) : pickOne(s))}
+                onFewer={unpickOne} onMore={pickOne}
+              />
+            ) : (
               <div key={tile.key} className="group relative">
                 <button
                   type="button"
@@ -222,6 +276,9 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
         )}
       </div>
 
+      {picking && (
+        <SellPicked picked={picked} stacks={stacks} levels={levels} settings={settings} onDone={() => onPick(null)} />
+      )}
       {open && opened && (
         <CardDialog
           key={open.levelId}

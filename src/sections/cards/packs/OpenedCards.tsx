@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { RARITIES, type CardSettings } from '../rules'
+import { RARITIES, exactChance, likelihood, type CardSettings, type PoolCard } from '../rules'
 import { typeNames, type CardLevel, type DrawnCard } from '../data'
 import { txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
-import { likelihood } from './odds'
+import { oneIn, percent } from './odds'
 
 // The cards at the end of an opening. One pack: in the order they were drawn, with the
-// rarest one marked. Several packs: from the rarest to the most common, with a card of
-// its own only for what is new or has a type; the rest lie in one pile per rarity.
+// rarest one marked. Several packs: the rarest one, then by rarity, with a card of its
+// own only for what is new or has a type; the rest lie in one pile per rarity.
 
 export interface Opened { card: DrawnCard; level: CardLevel }
 
@@ -45,16 +45,23 @@ function sorted(cards: Opened[], settings: CardSettings, spread: string[]): Open
   })
 }
 
-export default function OpenedCards({ cards, settings, many }: { cards: Opened[]; settings: CardSettings; many: boolean }) {
+export default function OpenedCards({ cards, pool, settings, many }: {
+  cards: Opened[]
+  pool: PoolCard[]
+  settings: CardSettings
+  many: boolean
+}) {
   const [spread, setSpread] = useState<string[]>([]) // rarities whose pile was laid out
-  const tiles = many ? sorted(cards, settings, spread) : cards.map((c) => [c])
-  const best = many || cards.length < 2 ? undefined
-    : [...cards].sort(byRarest(settings))[0].card.id
+  const rarest = cards.length < 2 ? undefined : [...cards].sort(byRarest(settings))[0]
+  const best = rarest?.card.id
+  const chance = rarest ? exactChance(pool, settings, rarest.card) : 0
+  const tiles = !many ? cards.map((c) => [c])
+    : [...(rarest ? [[rarest]] : []), ...sorted(cards.filter((c) => c !== rarest), settings, spread)]
 
   return (
     <div
       className="po-row"
-      data-marked={best ? '' : undefined}
+      data-marked={best && !many ? '' : undefined}
       style={{ '--count': tiles.length, '--each': `${Math.min(0.07, 0.8 / tiles.length)}s` } as React.CSSProperties}
     >
       {tiles.map((tile, i) => {
@@ -83,6 +90,9 @@ export default function OpenedCards({ cards, settings, many }: { cards: Opened[]
             <p className="text-xs text-neutral-400 min-h-8 mt-2">
               <Caption card={card} />
               {tile.length > 1 && <span className="block">{txt.copiesOwned(tile.length)}</span>}
+              {card.id === best && chance > 0 && (
+                <span title={txt.chanceTitle} className="block text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</span>
+              )}
             </p>
           </div>
         )

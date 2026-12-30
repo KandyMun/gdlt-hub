@@ -1,14 +1,19 @@
 import { useState } from 'react'
 import Money from '../../../shared/currency/Money'
 import { cardKey, sellValue, type CardSettings } from '../rules'
-import { sellCopies, type DrawnCard } from '../data'
+import { sellCopies, type CardLevel, type DrawnCard } from '../data'
 import { errorText, txt } from '../text'
 import { Button } from '../ui'
+import SellList from '../SellList'
 
 // Sells everything that was just pulled, after asking once more. It stands among the
 // buttons at the end of an opening; the question and the result get a row of their own
 // above them. Once sold, the cards fade (`data-sold` in opening.css).
-export default function SellPulled({ cards, settings }: { cards: DrawnCard[]; settings: CardSettings }) {
+export default function SellPulled({ cards, levels, settings }: {
+  cards: DrawnCard[]
+  levels: Map<number, CardLevel>
+  settings: CardSettings
+}) {
   const [state, setState] = useState<'idle' | 'asking' | 'busy' | 'sold'>('idle')
   const [error, setError] = useState('')
   const [gained, setGained] = useState(0)
@@ -41,6 +46,7 @@ export default function SellPulled({ cards, settings }: { cards: DrawnCard[]; se
             <Button look="bad" disabled={state === 'busy'} onClick={sell}>{state === 'busy' ? txt.selling : txt.yes}</Button>
             <Button disabled={state === 'busy'} onClick={() => setState('idle')}>{txt.cancel}</Button>
           </div>
+          <div className="basis-full"><SellList keys={cards.map(cardKey)} levels={levels} settings={settings} /></div>
         </div>
       )}
     </>

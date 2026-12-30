@@ -79,10 +79,10 @@ export default function Layout() {
         <button onClick={() => navigate('/')} className="min-w-0 shrink text-white font-bold text-xl sm:text-2xl tracking-tight cursor-pointer truncate">
           <span className="flag-text">GDLT</span> Hub
           {pageLabel && <span className="text-neutral-400 text-base sm:text-lg"> : {pageLabel}</span>}
-          <span className="hidden sm:inline text-neutral-600 text-xs font-normal"> {VERSION}</span>
+          <span className="hidden sm:inline lg:hidden xl:inline text-neutral-600 text-xs font-normal"> {VERSION}</span>
         </button>
 
-        <div className="hidden lg:flex items-center gap-3 absolute left-1/2 -translate-x-1/2">
+        <div className="hidden lg:flex items-center gap-1 xl:gap-3 absolute left-1/2 -translate-x-1/2">
           {middle}
         </div>
 

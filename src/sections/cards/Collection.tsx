@@ -5,7 +5,8 @@ import { useIsAdmin } from '../../shared/useIsAdmin'
 import Spinner from '../../shared/Spinner'
 import { useCardLevels, useCardSettings, usePlayer, useStacks } from './data'
 import { txt } from './text'
-import { panelCls } from './ui'
+import type { CopyRef } from './rules'
+import { Button, panelCls } from './ui'
 import CardBrowser from './CardBrowser'
 import SellDuplicates from './SellDuplicates'
 import DeleteAllCards from './admin/DeleteAllCards'
@@ -29,6 +30,7 @@ export default function Collection({ uid, username, name, isMine, viewOnly = fal
   const { player, loaded: playerLoaded } = usePlayer(uid)
   const { stacks, loaded: stacksLoaded } = useStacks(uid)
   const [error, setError] = useState('')
+  const [picked, setPicked] = useState<CopyRef[] | null>(null) // for selling; null when not picking
 
   const { have, all, copies } = useMemo(() => {
     const obtainable = [...levels.values()].filter((l) => l.onList && l.rarity)
@@ -64,7 +66,14 @@ export default function Collection({ uid, username, name, isMine, viewOnly = fal
               {viewOnly
                 ? <Link to={isMine ? '/packs/collection' : `/packs/u/${encodeURIComponent(username)}`} className={linkCls}>{txt.openInPacks}</Link>
                 : isMine
-                  ? <SellDuplicates stacks={stacks} settings={settings} onError={setError} />
+                  ? (
+                    <>
+                      {stacks.length > 0 && (
+                        <Button look={picked ? 'main' : 'plain'} aria-pressed={!!picked} onClick={() => setPicked(picked ? null : [])}>{txt.pickToSell}</Button>
+                      )}
+                      <SellDuplicates stacks={stacks} levels={levels} settings={settings} />
+                    </>
+                  )
                   : user && <Link to={`/packs/trades?with=${encodeURIComponent(username)}`} className={linkCls}>{txt.offerTrade}</Link>}
               {deleteFrom && <DeleteAllCards uid={deleteFrom} name={name} stacks={stacks} onError={setError} />}
             </div>
@@ -74,7 +83,11 @@ export default function Collection({ uid, username, name, isMine, viewOnly = fal
         )}
         {error && <p className="w-full text-red-400 text-sm">{error}</p>}
       </div>
-      <CardBrowser levels={levels} stacks={stacks} settings={settings} ownerUid={isMine && !viewOnly ? user?.uid : undefined} deleteFrom={deleteFrom} />
+      <CardBrowser
+        levels={levels} stacks={stacks} settings={settings} deleteFrom={deleteFrom}
+        ownerUid={isMine && !viewOnly ? user?.uid : undefined}
+        picked={picked} onPick={setPicked}
+      />
     </div>
   )
 }

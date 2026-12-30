@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { cardFunctions, db, storage } from '../../shared/firebase'
@@ -204,6 +204,65 @@ export function useOwned(uid: string, keys: string[]): Map<string, string[]> | n
   return state?.of === of ? state.owned : null
 }
 
+// ─── Who has which card ──────────────────────────────────────────────────────
+
+export interface CardOwner {
+  uid: string
+  username: string
+  count: number
+}
+export interface OwnedCard {
+  key: string
+  owners: CardOwner[]
+}
+
+// The hardest cards to draw that somebody has, the hardest first, enough of them for every
+// choice of rarities and types. The server works them out every few minutes. Null while loading, 'failed'
+// when it didn't answer.
+export function useRarest(): OwnedCard[] | 'failed' | null {
+  const [state, setState] = useState<OwnedCard[] | 'failed' | null>(null)
+  useEffect(() => {
+    let gone = false
+    rarestCards()
+      .then(({ players, cards }) => cards.map(([key, owners]) => ({
+        key, owners: owners.map(([i, count]) => ({ uid: players[i][0], username: players[i][1], count })),
+      })))
+      .then((cards) => { if (!gone) setState(cards) }, () => { if (!gone) setState('failed') })
+    return () => { gone = true }
+  }, [])
+  return state
+}
+
+// Every version of one level that anybody has. Asks only for the cards of that level, and
+// only the players who have some. Null while loading.
+export function useOwnersOf(levelId: number | undefined, players: CardPlayer[]): OwnedCard[] | 'failed' | null {
+  const uids = levelId === undefined ? '' : players.filter((p) => p.levels[levelId] > 0).map((p) => p.uid).sort().join(' ')
+  const of = `${levelId} ${uids}`
+  const [state, setState] = useState<{ of: string; cards: [uid: string, key: string, count: number][] | 'failed' }>()
+  useEffect(() => {
+    if (levelId === undefined) return
+    let gone = false
+    const list = uids.split(' ').filter(Boolean)
+    Promise.all(list.map(async (uid) => {
+      const snap = await getDocs(query(collection(db, 'cardPlayers', uid, 'stacks'), where('levelId', '==', levelId)))
+      return snap.docs.map((d): [string, string, number] => [uid, d.id, (d.data().copies as Copy[]).length])
+    })).then(
+      (found) => { if (!gone) setState({ of: `${levelId} ${uids}`, cards: found.flat() }) },
+      () => { if (!gone) setState({ of: `${levelId} ${uids}`, cards: 'failed' }) },
+    )
+    return () => { gone = true }
+  }, [levelId, uids])
+
+  if (state?.of !== of) return null
+  if (state.cards === 'failed') return 'failed'
+  const byKey = new Map<string, CardOwner[]>()
+  for (const [uid, key, count] of state.cards) {
+    const username = players.find((p) => p.uid === uid)?.username ?? ''
+    byKey.set(key, [...(byKey.get(key) ?? []), { uid, username, count }])
+  }
+  return [...byKey].map(([key, owners]) => ({ key, owners }))
+}
+
 // Searching by the id printed on a card. Shorter pieces would match by accident.
 export const hasCopy = (stack: Stack, q: string) =>
   q.length >= 4 && stack.copies.some((c) => c.id.toLowerCase().includes(q))
@@ -265,7 +324,11 @@ export interface DrawnCard extends CardId, CopyRef {
   isNewLevel: boolean
 }
 
-export const openPack = action<{ count: number }, { cards: DrawnCard[]; balance: number }>('openCardPack')
+export const openPack = action<{ count: number }, {
+  cards: DrawnCard[]
+  balance: number
+  points?: { before: number; after: number } // of the whole collection
+}>('openCardPack')
 
 // After a quiet while the server needs a few seconds to start. An empty request, which
 // is refused before anything is read or changed, starts it while the visitor is still
@@ -278,6 +341,10 @@ export function wakeServer(): void {
   navigator.sendBeacon?.(`https://${region}-${app.options.projectId}.cloudfunctions.net/openCardPack`)
 }
 
+const rarestCards = action<void, {
+  players: [uid: string, username: string][]
+  cards: [key: string, owners: [player: number, count: number][]][]
+}>('rarestCards')
 const sellCards = action<{ cards: CopyRef[] }, { gained: number; balance: number }>('sellCards')
 const deleteCards = action<{ uid: string; cards: CopyRef[] }, { deleted: number }>('deleteCards')
 export const createTrade =

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  CARD_TYPES, cardKey, cardPoints, cleanTypes, sellValue, stackPoints,
+  CARD_TYPES, cardKey, cardPoints, cleanTypes, exactChance, sellValue, stackPoints,
   type CardId, type CardSettings, type CopyRef, type PoolCard,
 } from './rules'
 import Money from '../../shared/currency/Money'
 import { day, deleteCopies, isVintage, sellCopies, setFavorite, typeNames, type CardLevel, type Stack } from './data'
-import { exactChance, oneIn, percent } from './packs/odds'
+import { oneIn, percent } from './packs/odds'
 import { cardsAcc, errorText, txt } from './text'
 import { Button, Dialog, RarityName } from './ui'
 import CardView from './CardView'
@@ -53,6 +53,9 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, run 
           <p className="text-sm text-neutral-300">
             {confirm(asking.length === 1 ? asking[0] : cardsAcc(asking.length))}{value && <> {value(asking.length)}</>}? {note}
           </p>
+          {asking.length > 1 && (
+            <p className="font-mono text-xs text-neutral-500 max-h-24 overflow-y-auto scheme-dark">{asking.join(', ')}</p>
+          )}
           <div className="flex justify-center gap-2">
             <Button look="bad" disabled={busy} onClick={() => go(asking)}>{yes}</Button>
             <Button disabled={busy} onClick={() => setAsking(null)}>{txt.cancel}</Button>

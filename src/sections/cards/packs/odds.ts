@@ -1,4 +1,4 @@
-import { CARD_TYPES, RARITIES, rarityOdds, type CardId, type CardSettings, type PoolCard } from '../rules'
+import { CARD_TYPES, RARITIES, rarityOdds, type CardSettings, type PoolCard } from '../rules'
 
 // The chances shown on the packs page, 0 to 1, for one drawn card. They come from
 // the same settings the server draws with.
@@ -16,30 +16,6 @@ export function packOdds(pool: PoolCard[], settings: CardSettings) {
   ]))
   const anyType = 1 - CARD_TYPES.reduce((none, t) => none * (1 - types[t.id]), 1)
   return { rarities, types, anyType }
-}
-
-// How likely it is to draw a card of this rarity with exactly these types. Only for
-// comparing cards with each other: the smaller, the rarer. Which level it is doesn't
-// count, or a common card would be rare just because there are many common levels.
-export function likelihood(settings: CardSettings, card: CardId, hasAnimation: boolean): number {
-  const chance = (id: string) => Math.min(1, settings.types[id].chance / 100)
-  const usable = CARD_TYPES.filter((t) => !t.needsAnimation || hasAnimation || card.types.includes(t.id))
-  const alone = usable.find((t) => t.exclusive && card.types.includes(t.id))
-  const types = alone ? chance(alone.id)
-    : usable.reduce((p, t) => p * (card.types.includes(t.id) ? chance(t.id) : 1 - chance(t.id)), 1)
-  return (settings.rarities[card.rarity]?.weight ?? 0) * types
-}
-
-// The chance (0 to 1) that one drawn card is exactly this one: its rarity, then its level
-// among the others of that rarity, then all of its types and none of the other ones.
-// 0 for a card that packs no longer hold.
-export function exactChance(pool: PoolCard[], settings: CardSettings, card: CardId): number {
-  const same = pool.filter((c) => c.rarity === card.rarity)
-  const level = same.find((c) => c.levelId === card.levelId)
-  if (!level || CARD_TYPES.some((t) => t.needsAnimation && card.types.includes(t.id) && !level.hasAnimation)) return 0
-  const weight = settings.rarities[card.rarity].weight
-  if (weight === 0) return 0
-  return (rarityOdds(pool, settings)[card.rarity] / same.length) * (likelihood(settings, card, level.hasAnimation) / weight)
 }
 
 // "1 in how many" of a chance: "7,5", "1 234", "1 250 000".

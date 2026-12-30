@@ -3,9 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../shared/AuthContext'
 import { AuthorLink } from '../../shared/AuthorLink'
 import Spinner from '../../shared/Spinner'
-import { TRADE_MAX, parseCardKey, tradePoints, type CopyRef } from './rules'
+import { TRADE_MAX, cardPoints, parseCardKey, tradePoints, type CopyRef } from './rules'
 import {
-  answerTrade, createTrade, day, useCardLevels, useCardSettings, usePendingTrades, usePlayers, useRecentTrades, useStacks,
+  answerTrade, createTrade, day, useCardLevels, useCardSettings, useOwned, usePendingTrades, usePlayers, useRecentTrades, useStacks,
   type CardLevel, type CardPlayer, type Stack, type Trade,
 } from './data'
 import { cardsN, errorText, txt } from './text'
@@ -20,8 +20,23 @@ type Levels = Map<number, CardLevel>
 // Someone who has no cards yet isn't among the players.
 const scoreOf = (players: CardPlayer[], uid: string) => players.find((p) => p.uid === uid)?.score ?? 0
 
+// What a card of a trade means for the visitor: one they don't have yet, their last copy, or
+// how many they will have afterwards. `owned` is how many they have now.
+type Mark = (key: string) => [text: string, colour: string]
+function marks(owned: (key: string) => number, give: CopyRef[], get: CopyRef[]): { give: Mark; get: Mark } {
+  const times = (cards: CopyRef[], key: string) => cards.filter((c) => c.key === key).length
+  const after = (key: string) => owned(key) - times(give, key) + times(get, key)
+  return {
+    give: (key) => (after(key) > 0 ? [txt.markLeft(after(key)), 'text-neutral-400']
+      : [times(give, key) > 1 ? txt.markNone : txt.markLast, 'text-amber-400 font-semibold']),
+    get: (key) => (owned(key) === 0 ? [txt.isNew, 'text-emerald-400 font-semibold']
+      : [txt.markHave(after(key)), 'text-neutral-400']),
+  }
+}
+
 // A row of small cards, each one a single copy.
-function CardRow({ items, levels, onRemove }: { items: CopyRef[]; levels: Levels; onRemove?: (id: string) => void }) {
+function CardRow({ items, levels, mark, onRemove }: { items: CopyRef[]; levels: Levels; mark?: Mark; onRemove?: (id: string) => void }) {
+  const settings = useCardSettings()
   if (items.length === 0) return <p className="text-neutral-600 text-sm py-2">{txt.tradeEmptySide}</p>
   return (
     <div className="flex flex-wrap gap-3">
@@ -29,9 +44,12 @@ function CardRow({ items, levels, onRemove }: { items: CopyRef[]; levels: Levels
         const card = parseCardKey(key)
         const level = card && levels.get(card.levelId)
         if (!card || !level) return null
+        const [text, colour] = mark?.(key) ?? []
         return (
           <div key={id} className="w-24 text-center">
             <CardView card={card} copyId={id} level={level} />
+            <p title={txt.valueTitle} className="text-xs leading-tight mt-1 text-white font-semibold">{txt.valueOf(cardPoints(settings, card))}</p>
+            {text && <p className={`text-xs leading-tight mt-1 ${colour}`}>{text}</p>}
             <div className="text-[10px] mt-1 text-neutral-400 font-mono whitespace-nowrap">
               {id}
               {onRemove && (
@@ -64,6 +82,7 @@ function NewTrade({ uid, levels, players, withUsername }: {
   const settings = useCardSettings()
   const ownedOf = (stacks: Stack[]) => (key: string) => stacks.find((s) => s.key === key)?.count ?? 0
   const partner = others.find((p) => p.uid === toUid)
+  const mark = mineLoaded ? marks(ownedOf(mine), give, want) : undefined
 
   const pick = (set: (cards: CopyRef[]) => void) => (cards: CopyRef[]) => { setState({}); set(cards) }
 
@@ -99,10 +118,10 @@ function NewTrade({ uid, levels, players, withUsername }: {
           />
           {(give.length >= TRADE_MAX || want.length >= TRADE_MAX) && <p className="text-amber-400 text-sm mt-3">{txt.tradeFull(TRADE_MAX)}</p>}
           <div className="grid sm:grid-cols-2 gap-5 mt-4">
-            {([['give', txt.youGive, give, setGive], ['want', txt.youGet, want, setWant]] as const).map(([side, label, items, set]) => (
+            {([['give', txt.youGive, give, setGive, mark?.give], ['want', txt.youGet, want, setWant, mark?.get]] as const).map(([side, label, items, set, mark]) => (
               <div key={side}>
                 <h3 className="text-neutral-300 text-sm font-medium mb-2">{label}{items.length > 0 && `: ${cardsN(items.length)}`}</h3>
-                <CardRow items={items} levels={levels} onRemove={(id) => set(items.filter((i) => i.id !== id))} />
+                <CardRow items={items} levels={levels} mark={mark} onRemove={(id) => set(items.filter((i) => i.id !== id))} />
               </div>
             ))}
           </div>
@@ -136,6 +155,10 @@ function TradeItem({ trade, uid, levels, players }: { trade: Trade; uid: string;
   const name = sent ? trade.toName : trade.fromName
   const scores = { you: scoreOf(players, uid), them: scoreOf(players, sent ? trade.toUid : trade.fromUid) }
   const [give, get] = sent ? [trade.give, trade.want] : [trade.want, trade.give]
+  // Only for an offer that can still take place.
+  const owned = useOwned(uid, trade.status === 'pending' ? [...give, ...get].map((c) => c.key) : [])
+  const possible = owned && give.every((c) => owned.get(c.key)?.includes(c.id))
+  const mark = possible ? marks((key) => owned.get(key)?.length ?? 0, give, get) : undefined
 
   async function answer(a: 'accept' | 'decline' | 'cancel') {
     setBusy(true)
@@ -167,11 +190,11 @@ function TradeItem({ trade, uid, levels, players }: { trade: Trade; uid: string;
       <div className="grid sm:grid-cols-2 gap-5">
         <div>
           <h3 className="text-neutral-500 text-xs mb-2">{txt.youGive}{give.length > 0 && `: ${cardsN(give.length)}`}</h3>
-          <CardRow items={give} levels={levels} />
+          <CardRow items={give} levels={levels} mark={mark?.give} />
         </div>
         <div>
           <h3 className="text-neutral-500 text-xs mb-2">{txt.youGet}{get.length > 0 && `: ${cardsN(get.length)}`}</h3>
-          <CardRow items={get} levels={levels} />
+          <CardRow items={get} levels={levels} mark={mark?.get} />
         </div>
       </div>
       {trade.status === 'pending' && <PendingTradePoints trade={trade} sent={sent} name={name} scores={scores} />}

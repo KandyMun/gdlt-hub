@@ -37,8 +37,13 @@ The browser only asks and shows the result.
 | change the favorite cards on a profile | `FavoriteCards.tsx`; the star in a card's corner: `FavoriteStar` in `CardBrowser.tsx` |
 | change the signs of type combinations in a card's window | `Combinations.tsx`; their colours: `signOf` in `effects.tsx` |
 | change the coloured dots of the types | `TypeDots.tsx`, `TYPE_COLOURS` in `effects.tsx` |
-| change the exact chance of a card | `exactChance` in `packs/odds.ts` |
+| change the exact chance of a card | `exactChance` in `functions/src/cards/rules.ts` |
 | change the filters of a collection | `CardBrowser.tsx`; the lists of rarities and types: `FilterList.tsx` |
+| change the page with the rarest cards and the search for owners | `RarestPage.tsx`; how many are listed and how often it is worked out: `functions/src/cards/rarest.ts` |
+| change the trade button on a profile | `OfferTrade.tsx`, placed in `profile/ProfilePage.tsx` |
+| change picking cards to sell in the collection | `SellPicked.tsx` (the bar), `PickTile` in `CardBrowser.tsx` (a card) |
+| change the window that asks before selling several cards | `SellDialog.tsx`, the list in it: `SellList.tsx` |
+| change the notes under the cards of a trade (new, last copy) | `marks` in `TradesPage.tsx` |
 | change how the cards of a trade are chosen and filtered | `TradeCards.tsx` |
 | change how a trade's points and its verdict are shown | `TradePoints.tsx`; the calculation: `tradePoints` in `functions/src/cards/rules.ts` |
 | change how a player is found by name | `PlayerSearch.tsx` |

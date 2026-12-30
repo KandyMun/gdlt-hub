@@ -99,6 +99,12 @@
 .po-front {
   visibility: hidden; /* already there, so that its picture has time to load */
 }
+/* Elsewhere browsers skip drawing cards that are out of sight (card.css). A card that is
+   turned over right after it appears would still count as one of them and stay black until
+   the movement ends, so here every card is always drawn. */
+.po-card .gc-face {
+  content-visibility: visible;
+}
 .po-card[data-at='up'] .po-back {
   animation: po-turn-away calc(var(--turn) / 2) ease-in forwards;
 }

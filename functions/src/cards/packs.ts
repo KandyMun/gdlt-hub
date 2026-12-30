@@ -105,9 +105,10 @@ export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => 
     const now = Date.now()
     const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), drawn.keys, now)
     mine.pay(mine.settings.packPrice * count)
+    const before = mine.points
     const cards = addDrawn(mine, drawn, count, now)
     mine.save()
-    return { cards, balance: mine.balance }
+    return { cards, balance: mine.balance, points: { before, after: mine.points } }
   })
   await drawn.remember()
   return result
