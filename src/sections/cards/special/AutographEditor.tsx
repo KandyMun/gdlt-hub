@@ -122,6 +122,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
             <button type="button" aria-pressed={arranging} className={tab(arranging)} onClick={() => setArranging(true)}>{wtxt.arrange}</button>
             <button type="button" aria-pressed={!arranging} className={tab(!arranging)} onClick={() => setArranging(false)}>{wtxt.look}</button>
           </div>
+          <p className="text-neutral-200 text-sm font-medium">{wtxt.cardSize}</p>
           <div ref={preview} className="w-full">
             <AutographView level={level} autograph={draft} rarity={rarity}>
               {arranging && ( // also with nothing on the card yet: it keeps the card from turning
@@ -132,6 +133,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
               )}
             </AutographView>
           </div>
+          <p className="text-neutral-500 text-xs text-center max-w-md">{wtxt.cardSizeMark}</p>
           <p className="text-neutral-500 text-xs text-center max-w-md">{!mark ? wtxt.autographFirst : arranging ? wtxt.markHint : wtxt.lookHint}</p>
         </section>
 

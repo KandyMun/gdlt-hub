@@ -165,6 +165,33 @@
   pointer-events: none;
   animation: po-type-ring 0.8s ease-out both;
 }
+/* Turning around into a signed card: the card as it was turns away, its back passes by, and the
+   signed one comes up. The parts are as long as makes the speed the same where they meet. What
+   says that it is signed waits until then. */
+.po-card[data-spin] {
+  --edge: calc(var(--spin) * 0.32);
+  --back: calc(var(--spin) * 0.36);
+}
+.po-card[data-spin] .po-front > :last-child {
+  animation: po-turn-away var(--edge) ease-in forwards;
+}
+.po-card[data-spin][data-at='up'] .po-back {
+  animation: po-turn-by var(--back) var(--edge) linear both;
+}
+.po-card[data-spin] .po-front > :first-child {
+  animation: po-turn-up var(--edge) calc(var(--edge) + var(--back)) ease-out backwards;
+}
+.po-ring[data-late] {
+  opacity: 0;
+  animation-delay: calc(var(--spin) * 0.75);
+  animation-fill-mode: none;
+}
+.po-types > b[data-late] {
+  animation-delay: calc(var(--spin) * 0.75);
+}
+.po-chance > [data-late] {
+  animation: po-fade 0.3s calc(var(--spin) * 0.75) backwards;
+}
 /* Elsewhere browsers skip drawing cards that are out of sight (card.css). A card that is
    turned over right after it appears would still count as one of them and stay black until
    the movement ends, so here every card is always drawn. */
@@ -351,6 +378,10 @@
   100% { transform: none; }
 }
 @keyframes po-turn-away {
+  to { transform: perspective(900px) rotateY(90deg); }
+}
+@keyframes po-turn-by {
+  from { transform: perspective(900px) rotateY(-90deg); }
   to { transform: perspective(900px) rotateY(90deg); }
 }
 @keyframes po-turn-up {

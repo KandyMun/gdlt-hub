@@ -1,0 +1,146 @@
+/* The effect around a drawn special card (PullAura.tsx). Only transforms and opacity move, so that
+   the card in front never has to be drawn anew.
+   --c1 and --c2 are its colours, --far how far it reaches, --pace how long its movements take.
+   Where the card is much smaller than in the show, --px makes the usual glow smaller too. */
+.pa {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  pointer-events: none;
+}
+.pa > i {
+  grid-area: 1 / 1;
+  display: block;
+}
+.pa[data-kind='glow'] > i,
+.pa[data-kind='pulse'] > i,
+.pa[data-kind='rings'] > i {
+  width: 100%;
+  height: 100%;
+  border-radius: 5% / 3.6%;
+}
+.pa[data-kind='glow'] > i {
+  box-shadow: 0 0 calc(var(--far) * 90 * var(--px, 1px)) calc(var(--far) * 12 * var(--px, 1px)) color-mix(in srgb, var(--c1) 70%, transparent);
+}
+.pa[data-kind='pulse'] > i {
+  box-shadow:
+    0 0 calc(var(--w) * 0.08 * var(--far)) calc(var(--w) * 0.02 * var(--far)) var(--c1),
+    0 0 calc(var(--w) * 0.4 * var(--far)) calc(var(--w) * 0.09 * var(--far)) var(--c2);
+  animation: pa-pulse calc(var(--pace) * 1.1s) ease-in-out infinite alternate;
+}
+
+/* Circles that turn. They fade out towards their edge. */
+.pa:is([data-kind='swirl'], [data-kind='rainbow'], [data-kind='rays']) > i {
+  --turn-in: normal;
+  width: calc(var(--w) * (1.55 + 0.75 * var(--far)));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  mask: radial-gradient(closest-side, #000 45%, transparent);
+  animation: pa-turn calc(var(--pace) * 7s) linear infinite var(--turn-in);
+}
+.pa > i:nth-child(2) {
+  --turn-in: reverse !important;
+}
+.pa[data-kind='swirl'] > i {
+  background: conic-gradient(var(--c1), transparent 22%, var(--c2) 36%, transparent 55%, var(--c1) 70%, transparent 88%, var(--c1));
+}
+.pa[data-kind='swirl'] > :nth-child(2) {
+  background: conic-gradient(transparent, var(--c2) 18%, transparent 40%, var(--c1) 62%, transparent 80%);
+  opacity: 0.75;
+}
+.pa[data-kind='rainbow'] > i {
+  background: conic-gradient(in hsl longer hue, #ff4d4d, #ff4d4d);
+}
+.pa[data-kind='rays'] > i {
+  width: calc(var(--w) * (1.7 + 1.3 * var(--far)));
+  background: repeating-conic-gradient(transparent 0 6deg, var(--c1) 11deg, transparent 16deg 24deg);
+  animation-duration: calc(var(--pace) * 24s);
+}
+.pa[data-kind='rays'] > :nth-child(2) {
+  background: repeating-conic-gradient(transparent 0 12deg, var(--c2) 18deg, transparent 24deg 40deg);
+  animation-duration: calc(var(--pace) * 32s);
+}
+
+/* The outline of the card goes outwards. */
+.pa[data-kind='rings'] > i {
+  border: calc(var(--w) * 0.014) solid var(--c1);
+  box-shadow: 0 0 calc(var(--w) * 0.06) var(--c1);
+  opacity: 0;
+  animation: pa-ring calc(var(--pace) * 2.4s) calc(var(--pace) * var(--i) * 0.8s) ease-out infinite;
+}
+.pa[data-kind='rings'] > :nth-child(2) {
+  border-color: var(--c2);
+  box-shadow: 0 0 calc(var(--w) * 0.06) var(--c2);
+}
+
+/* Small things spread around it. */
+.pa:is([data-kind='sparks'], [data-kind='embers'], [data-kind='stars']) > i {
+  --c: var(--c1);
+  width: calc(var(--w) * 0.013 * var(--big));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 45%, #fff);
+  box-shadow: 0 0 calc(var(--w) * 0.035) calc(var(--w) * 0.01) var(--c);
+  opacity: 0;
+}
+.pa:is([data-kind='sparks'], [data-kind='embers'], [data-kind='stars']) > :nth-child(even) {
+  --c: var(--c2);
+}
+.pa[data-kind='sparks'] > i {
+  animation: pa-spark calc(var(--pace) * 1.6s) calc(var(--pace) * var(--late) * -1.6s) cubic-bezier(0.1, 0.7, 0.4, 1) infinite;
+}
+.pa[data-kind='embers'] > i {
+  animation: pa-ember calc(var(--pace) * 3.2s) calc(var(--pace) * var(--late) * -3.2s) linear infinite;
+}
+.pa[data-kind='stars'] > i {
+  width: calc(var(--w) * 0.06 * var(--big));
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--c);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  translate: calc(var(--w) * var(--x) * (var(--edge) + var(--more) * 0.32 * var(--far))) calc(var(--w) * var(--y) * (var(--edge) + var(--more) * 0.32 * var(--far)));
+  animation: pa-star calc(var(--pace) * 2s) calc(var(--pace) * var(--late) * -2s) ease-in-out infinite;
+}
+
+/* Behind the card that was turned over in the window of an opening. */
+.po-scene > .pa {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: var(--w);
+  aspect-ratio: 660 / 924;
+}
+
+@keyframes pa-pulse {
+  from { opacity: 0.25; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1.03); }
+}
+@keyframes pa-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes pa-ring {
+  0% { opacity: 0.95; transform: none; }
+  100% { opacity: 0; transform: scale(calc(1 + 0.45 * var(--far)), calc(1 + 0.32 * var(--far))); }
+}
+@keyframes pa-spark {
+  0% { opacity: 1; transform: translate(calc(var(--w) * var(--x) * (var(--edge) - 0.06)), calc(var(--w) * var(--y) * (var(--edge) - 0.06))); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--w) * var(--x) * (var(--edge) + var(--more) * 0.6 * var(--far))), calc(var(--w) * var(--y) * (var(--edge) + var(--more) * 0.6 * var(--far)))) scale(0.4); }
+}
+/* They rise at both sides of the card and over its top. `--across` is how far from its middle. */
+@keyframes pa-ember {
+  0% { opacity: 0; transform: translate(calc(var(--w) * var(--across)), calc(var(--w) * 0.78)); }
+  15% { opacity: 1; }
+  60% { opacity: 1; transform: translate(calc(var(--w) * var(--across) * (0.9 + 0.2 * var(--far))), calc(var(--w) * -0.4)); }
+  100% { opacity: 0; transform: translate(calc(var(--w) * var(--across) * (0.7 + 0.3 * var(--far))), calc(var(--w) * (-0.7 - var(--more) * 0.4 * var(--far)))) scale(0.4); }
+}
+@keyframes pa-star {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+  50% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa > i { animation: none !important; opacity: 0.8 !important; }
+}

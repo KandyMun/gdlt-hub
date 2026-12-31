@@ -4,10 +4,11 @@ import Spinner from '../../shared/Spinner'
 import Money from '../../shared/currency/Money'
 import { useWallet } from '../../shared/currency/useWallet'
 import { prepareSounds } from '../../shared/sounds/sounds'
-import { openPack, poolOf, useCardLevels, useCardSettings, wakeServer, type DrawnCard } from './data'
+import { openPack, poolOf, signableOf, useCardLevels, useCardSettings, wakeServer, type DrawnCard } from './data'
 import { cardsN, errorText, txt } from './text'
 import { OPEN_MAX } from './rules'
 import { Button } from './ui'
+import SignedStrip from './SignedStrip'
 import { PACKS } from './packs/packs'
 import { packOdds } from './packs/odds'
 import PackShelf from './packs/PackShelf'
@@ -42,6 +43,7 @@ export default function PacksPage() {
   const [error, setError] = useState('')
 
   const pool = useMemo(() => poolOf(levels), [levels])
+  const signable = useMemo(() => signableOf(levels), [levels])
   const odds = useMemo(() => packOdds(pool, settings), [pool, settings])
 
   const signedIn = !!user
@@ -114,6 +116,7 @@ export default function PacksPage() {
           )}
         </div>
       </section>
+      <SignedStrip cards={signable} paused={!!opening} className="mt-4" />
 
       {browsing && <PackCards pack={pack} pool={pool} levels={levels} odds={odds} onClose={() => setBrowsing(false)} />}
 

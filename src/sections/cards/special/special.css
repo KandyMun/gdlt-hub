@@ -65,6 +65,37 @@
   box-shadow: 0 0 0 1px #000a;
 }
 
+/* A drawn card with the effect around it (AuraField.tsx). */
+.aura-look {
+  --w: 8.5rem;
+  --px: 0.35px;
+  display: grid;
+  place-items: center;
+  height: 17rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: #07050c;
+}
+.aura-look > div {
+  position: relative;
+  isolation: isolate;
+  width: var(--w);
+}
+
+/* The words of its show (TitleField.tsx). */
+.title-look {
+  --font: 1.6rem;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 6rem;
+  padding: 1rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: #07050c;
+  text-align: center;
+}
+
 /* Special cards. Where things stand and what they look like is up to each design
    (SpecialFace.tsx); sizes are in card pixels, as in card.css. */
 .sp {

@@ -1,5 +1,26 @@
 # Changelog
 
+## [v0.8.3.2] - 2026-12-31
+
+### Pridėta
+- Ištraukta korta su autografu apsisuka ir atsiverčia jau pasirašyta, su savo garsu.
+- „Dirbtuvėse“ specialiai kortai galima pasirinkti, koks efektas ją supa ištraukus iš pakelio: pulsuojantis švytėjimas, sūkurys, vaivorykštė, spinduliai, bangos, kibirkštys, žarijos, žvaigždės arba jokio. Keičiamos jo spalvos, dydis ir greitis.
+- „Dirbtuvėse“ galima pakeisti ir užrašą „Speciali korta“, kuris pasirodo ištraukus kortą: jo tekstą, spalvas ir efektą, arba visai jo atsisakyti.
+- Savo kortos informacijos lange galima dar kartą pažiūrėti jos ištraukimo animaciją.
+- Kolekcijoje ir mainuose prie tipų galima filtruoti kortas su autografu.
+- „Dirbtuvių“ redaktoriuose nurodytas kortos dydis pikseliais ir kokio dydžio paveikslėlius geriausia kelti.
+
+### Pakeista
+- Autografą dabar gali gauti kiekviena pilna korta, nesvarbu, kokių dar tipų ji turi. Gavus autografą lieka tik tipas „Pilna“, kiti tipai dingsta.
+- Korta su autografu dabar verta 100 kartų daugiau už bazinę to retumo vertę: tiek už ją gaunama ir kolekcijos taškų, ir parduodant. Kelios vienodos kortos su autografu nelaikomos dublikatais, kiekviena duoda visus taškus.
+- Juosta su kortomis, kurių su autografu dar galima ištraukti, iš pagrindinio puslapio perkelta į pakelių puslapio apačią. Likęs jų kiekis atsinaujina iš karto.
+- Kortų su autografu juosta sukasi tik tada, kai kortos netelpa į jos plotį, kitu atveju jos stovi per vidurį.
+- Prie kortos su autografu vietoj ištraukimo tikimybės rodomas jos tiražas: kelinta ji ištraukta ir kiek tokių kortų iš viso.
+- Atidarius kelis pakelius, po to paties retumo kortų krūvele rašoma, kiek joje yra daugiau kortų, o ne kopijų skaičius.
+
+### Pataisyta
+- Atidarant pakelius ir rodant specialios kortos animaciją garsas ir vaizdas nebeatsilieka vienas nuo kito lėtesniuose įrenginiuose ir su belaidėmis ausinėmis.
+
 ## [v0.8.3.1] - 2026-12-31
 
 ### Pridėta

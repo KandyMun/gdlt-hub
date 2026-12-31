@@ -4,6 +4,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { CARDS_REGION, OPEN_MAX, cardKey, drawCard, hasSpecialCard, isRarity, readSettings, type CardId, type PoolCard } from './rules'
 import { loadAutographs, mayBeSigned } from './autographs'
+import { signedTypes } from './design'
 import { Collection, cardRef, getCaller, loadSettings, newCopyId, refuse, settingsRef } from './store'
 
 const RANGE = 2 ** 47
@@ -18,7 +19,7 @@ interface LevelDoc {
 
 interface Drawn {
   cards: CardId[]
-  keys: string[]
+  keys: string[] // of the stacks to load: every card as it was drawn, and as it is if it gets an autograph
   signable: number[] // levels some of whose drawn cards may be signed
   remember: () => Promise<void> // to be called once the cards are given out
 }
@@ -76,22 +77,28 @@ export async function drawPacks(count: number): Promise<Drawn> {
     if (changed) await writer.commit()
   }
   const autographs = new Map(defs.docs.map((d) => [Number(d.id), d.data().autographs]))
-  const signable = drawn.filter((c) => mayBeSigned(c, autographs.get(c.levelId))).map((c) => c.levelId)
-  return { cards: drawn, keys: drawn.map(cardKey), signable, remember }
+  const signable = drawn.filter((c) => mayBeSigned(c, autographs.get(c.levelId)))
+  return {
+    cards: drawn, keys: [...drawn, ...signable.map(asSigned)].map(cardKey), signable: signable.map((c) => c.levelId), remember,
+  }
 }
+
+const asSigned = (card: CardId): CardId => ({ ...card, types: signedTypes(card.types) })
 
 // Puts drawn cards into a loaded collection as `count` opened packs. It still reads, so it goes
 // before anything the transaction writes.
-export async function addDrawn(tx: Transaction, mine: Collection, { cards, keys, signable }: Drawn, count: number, now: number) {
+export async function addDrawn(tx: Transaction, mine: Collection, { cards, signable }: Drawn, count: number, now: number) {
   const autographs = await loadAutographs(tx, signable)
   mine.openedPacks(count)
-  const added = cards.map((card, i) => {
-    const isNew = mine.count(keys[i]) === 0
+  const added = cards.map((drawn) => {
+    const signed = autographs.sign(drawn)
+    const card = signed ? asSigned(drawn) : drawn
+    const key = cardKey(card)
+    const isNew = mine.count(key) === 0
     const isNewLevel = mine.copiesOfLevel(card.levelId) === 0
     const id = newCopyId()
-    const signed = autographs.sign(card)
-    mine.add(keys[i], { id, at: now, drawnAt: now, ...(signed && { signed }) })
-    return { ...card, key: keys[i], id, isNew, isNewLevel, ...(signed && { signed }) }
+    mine.add(key, { id, at: now, drawnAt: now, ...(signed && { signed }) })
+    return { ...card, key, id, isNew, isNewLevel, ...(signed && { signed }) }
   })
   autographs.save()
   return added

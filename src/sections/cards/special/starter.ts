@@ -1,4 +1,4 @@
-import { CARD_H, CARD_W, newLayer, RARITY, type Design } from './design'
+import { CARD_H, CARD_W, newLayer, RARITY, readAura, readTitle, type Design } from './design'
 
 // What a new design begins with: the level's picture with its name and the stars.
 export const starter = (): Design => ({
@@ -7,6 +7,8 @@ export const starter = (): Design => ({
   still: 1,
   sound: null,
   show: null,
+  aura: readAura(),
+  title: readTitle(),
   layers: [
     newLayer('picture', 'picture', { name: 'Fonas', depth: 16, x: -23, y: -32, w: CARD_W + 46, h: CARD_H + 64 }),
     newLayer('shape', 'shade', { name: 'Šešėlis', y: 480, h: CARD_H - 480, colour: '#08080c00', colour2: '#08080ce6' }),

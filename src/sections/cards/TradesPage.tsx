@@ -5,7 +5,7 @@ import { AuthorLink } from '../../shared/AuthorLink'
 import Spinner from '../../shared/Spinner'
 import { TRADE_MAX, cardPoints, parseCardKey, tradePoints, type CopyRef } from './rules'
 import {
-  answerTrade, createTrade, day, useCardLevels, useCardSettings, useOwned, usePendingTrades, usePlayers, useRecentTrades, useStacks,
+  answerTrade, createTrade, day, plainOf, useCardLevels, useCardSettings, useOwned, usePendingTrades, usePlayers, useRecentTrades, useStacks,
   type CardLevel, type CardPlayer, type Stack, type Trade,
 } from './data'
 import { cardsN, errorText, txt } from './text'
@@ -50,7 +50,7 @@ function CardRow({ items, levels, mark, onRemove }: { items: CopyRef[]; levels: 
           <div key={id} className="w-24 text-center">
             <CardView card={card} copyId={id} signed={signed} level={level} />
             <SignedTag signed={signed} level={level} className="text-xs mt-1" />
-            <p title={txt.valueTitle} className="text-xs leading-tight mt-1 text-white font-semibold">{txt.valueOf(cardPoints(settings, card))}</p>
+            <p title={txt.valueTitle} className="text-xs leading-tight mt-1 text-white font-semibold">{txt.valueOf(cardPoints(settings, { ...card, signed }))}</p>
             {text && <p className={`text-xs leading-tight mt-1 ${colour}`}>{text}</p>}
             <div className="text-[10px] mt-1 text-neutral-400 font-mono whitespace-nowrap">
               {id}
@@ -83,6 +83,7 @@ function NewTrade({ uid, levels, players, withUsername }: {
 
   const settings = useCardSettings()
   const ownedOf = (stacks: Stack[]) => (key: string) => stacks.find((s) => s.key === key)?.count ?? 0
+  const plainIn = (stacks: Stack[]) => (key: string) => plainOf(stacks.find((s) => s.key === key)?.copies)
   const partner = others.find((p) => p.uid === toUid)
   const mark = mineLoaded ? marks(ownedOf(mine), give, want) : undefined
 
@@ -129,8 +130,8 @@ function NewTrade({ uid, levels, players, withUsername }: {
           </div>
           {give.length + want.length > 0 && mineLoaded && theirsLoaded && (
             <TradePoints
-              you={tradePoints(settings, ownedOf(mine), give, want)}
-              them={tradePoints(settings, ownedOf(theirs), want, give)}
+              you={tradePoints(settings, plainIn(mine), give, want)}
+              them={tradePoints(settings, plainIn(theirs), want, give)}
               name={partner?.username ?? ''}
               scores={{ you: scoreOf(players, uid), them: scoreOf(players, toUid) }}
             />
@@ -159,7 +160,7 @@ function TradeItem({ trade, uid, levels, players }: { trade: Trade; uid: string;
   const [give, get] = sent ? [trade.give, trade.want] : [trade.want, trade.give]
   // Only for an offer that can still take place.
   const owned = useOwned(uid, trade.status === 'pending' ? [...give, ...get].map((c) => c.key) : [])
-  const possible = owned && give.every((c) => owned.get(c.key)?.includes(c.id))
+  const possible = owned && give.every((c) => owned.get(c.key)?.some((x) => x.id === c.id))
   const mark = possible ? marks((key) => owned.get(key)?.length ?? 0, give, get) : undefined
 
   async function answer(a: 'accept' | 'decline' | 'cancel') {

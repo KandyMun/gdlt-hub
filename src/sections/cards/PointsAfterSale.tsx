@@ -16,10 +16,10 @@ export default function PointsAfterSale({ cards, stacks, settings }: {
   let sold = 0 // those that aren't in the collection any more are left out
   let lost = 0
   for (const s of stacks) {
-    const n = s.copies.filter((c) => ids.has(c.id)).length
-    if (n === 0) continue
-    sold += n
-    lost += stackPoints(settings, s, s.count) - stackPoints(settings, s, s.count - n)
+    const left = s.copies.filter((c) => !ids.has(c.id))
+    if (left.length === s.count) continue
+    sold += s.count - left.length
+    lost += stackPoints(settings, s, s.copies) - stackPoints(settings, s, left)
   }
   if (!player || sold === 0) return null
   return (

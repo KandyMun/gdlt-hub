@@ -193,7 +193,7 @@ export interface Signed {
 export interface CopyRef {
   key: string
   id: string
-  signed?: Signed // only for showing it; the server never believes what it is sent
+  signed?: Signed // the server looks it up itself and never believes what it is sent
 }
 
 export const TRADE_MAX = 50 // cards on one side of a trade
@@ -202,32 +202,44 @@ export const OPEN_MAX = 20 // packs opened in one request
 
 // ─── Values ──────────────────────────────────────────────────────────────────
 
+export const SIGNED_TIMES = 100 // a signed card is worth this many times the value of its rarity, whatever its types
+
+// What the value of one copy depends on.
+export interface Valued { rarity: string; types: string[]; signed?: unknown }
+
 export function typeMultiplier(s: CardSettings, types: string[]): number {
   return cleanTypes(types).reduce((m, id) => m * s.types[id].multiplier, 1)
 }
 
-export function cardPoints(s: CardSettings, c: { rarity: string; types: string[] }): number {
-  return Math.round((s.rarities[c.rarity]?.points ?? 0) * typeMultiplier(s, c.types))
+export function cardPoints(s: CardSettings, c: Valued): number {
+  return Math.round((s.rarities[c.rarity]?.points ?? 0) * (c.signed ? SIGNED_TIMES : typeMultiplier(s, c.types)))
 }
 
-export function sellValue(s: CardSettings, c: { rarity: string; types: string[] }): number {
-  const times = cleanTypes(c.types).reduce((m, id) => m * s.types[id].sellMultiplier, 1)
+export function sellValue(s: CardSettings, c: Valued): number {
+  const times = c.signed ? SIGNED_TIMES : cleanTypes(c.types).reduce((m, id) => m * s.types[id].sellMultiplier, 1)
   return Math.round((s.rarities[c.rarity]?.sell ?? 0) * times)
 }
 
-// Points a player gets for owning `count` copies of one card. The first copy gives
-// all of its points and every further one only a share of the copy before it: with
+// Points a player gets for owning `count` copies of one card without an autograph. The first
+// copy gives all of its points and every further one only a share of the copy before it: with
 // a share of 50 % that is 100 %, 50 %, 25 % and so on.
-export function stackPoints(s: CardSettings, c: { rarity: string; types: string[] }, count: number): number {
+function plainPoints(s: CardSettings, c: { rarity: string; types: string[] }, count: number): number {
   if (count <= 0) return 0
   const share = s.duplicateShare / 100
   const copies = share === 1 ? count : (1 - share ** count) / (1 - share)
   return Math.round(cardPoints(s, c) * copies)
 }
 
+// Points for all the copies of one card. Every signed one is the only one with its number, so it
+// gives all of its points and doesn't count as a duplicate.
+export function stackPoints(s: CardSettings, c: { rarity: string; types: string[] }, copies: { signed?: unknown }[]): number {
+  const signed = copies.filter((x) => x.signed).length
+  return plainPoints(s, c, copies.length - signed) + signed * cardPoints(s, { ...c, signed: true })
+}
+
 // What a trade does to one player's points: how many the copies given away take with
-// them and how many the received ones bring. Both depend on how many copies of the
-// same card the player has (`owned`), because further copies are worth less.
+// them and how many the received ones bring. Both depend on how many copies of the same
+// card without an autograph the player has (`owned`), because further ones are worth less.
 export interface PointChange {
   lost: number
   won: number
@@ -240,11 +252,16 @@ export function tradePoints(
   for (const key of new Set([...give, ...get].map((c) => c.key))) {
     const card = parseCardKey(key)
     if (!card) continue
+    const [gone, come] = [give, get].map((list) => {
+      const copies = list.filter((c) => c.key === key)
+      const signed = copies.filter((c) => c.signed).length
+      return { plain: copies.length - signed, signed: signed * cardPoints(s, { ...card, signed: true }) }
+    })
     const before = owned(key)
-    const left = Math.max(0, before - give.filter((c) => c.key === key).length)
-    const after = left + get.filter((c) => c.key === key).length
-    change.lost += stackPoints(s, card, before) - stackPoints(s, card, left)
-    change.won += stackPoints(s, card, after) - stackPoints(s, card, left)
+    const left = Math.max(0, before - gone.plain)
+    const after = left + come.plain
+    change.lost += plainPoints(s, card, before) - plainPoints(s, card, left) + gone.signed
+    change.won += plainPoints(s, card, after) - plainPoints(s, card, left) + come.signed
   }
   return change
 }

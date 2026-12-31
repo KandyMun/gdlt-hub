@@ -12,12 +12,14 @@ import { cardsAcc, errorText, txt } from './text'
 import { Button, Dialog, RarityName } from './ui'
 import CardView from './CardView'
 import Combinations from './Combinations'
-import { SignedTag } from './Marks'
+import { SignedRun, SignedTag } from './Marks'
+import { calm } from './packs/beats'
+import Replay from './packs/Replay'
 import PointsAfterSale from './PointsAfterSale'
 import { signs } from './special/design'
 
 // Selling (for the owner) or deleting (for administrators): one copy, or every other one.
-// `value` is what a number of them brings. Unless a copy was `picked` by hand, the newest
+// `value` is what some of them bring, by their ids. Unless a copy was `picked` by hand, the newest
 // ones go first and the oldest stays. Signed ones go only when they are chosen by hand.
 function PartWith({ stack, shown, picked, title, confirm, note, yes, value, after, run }: {
   stack: Stack
@@ -27,7 +29,7 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, afte
   confirm: (what: string) => string
   note?: string
   yes: string
-  value?: (n: number) => React.ReactNode
+  value?: (ids: string[]) => React.ReactNode
   after?: (cards: CopyRef[]) => React.ReactNode // what else will change
   run: (cards: CopyRef[]) => Promise<unknown>
 }) {
@@ -56,7 +58,7 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, afte
       {asking ? (
         <>
           <p className="text-sm text-neutral-300">
-            {confirm(asking.length === 1 ? asking[0] : cardsAcc(asking.length))}{value && <> {value(asking.length)}</>}? {note}
+            {confirm(asking.length === 1 ? asking[0] : cardsAcc(asking.length))}{value && <> {value(asking)}</>}? {note}
           </p>
           {after?.(asking.map((id) => ({ key: stack.key, id })))}
           {signed && <p className="text-sm text-amber-400">{txt.signedGone}</p>}
@@ -70,9 +72,9 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, afte
         </>
       ) : (
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => setAsking([one])}>{picked || stack.count === 1 ? txt.sellThis : txt.sellNewest}{value && <><br />{value(1)}</>}</Button>
+          <Button className="flex-1" onClick={() => setAsking([one])}>{picked || stack.count === 1 ? txt.sellThis : txt.sellNewest}{value && <><br />{value([one])}</>}</Button>
           {others.length > 0 && (
-            <Button className="flex-1" onClick={() => setAsking(others)}>{picked ? txt.sellOthers(others.length) : txt.sellExtra(others.length)}{value && <><br />{value(others.length)}</>}</Button>
+            <Button className="flex-1" onClick={() => setAsking(others)}>{picked ? txt.sellOthers(others.length) : txt.sellExtra(others.length)}{value && <><br />{value(others)}</>}</Button>
           )}
         </div>
       )}
@@ -83,19 +85,21 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, afte
 
 // One card up close. The type buttons show how any combination would look, owned
 // or not; so do the signs under them, one for each combination, coloured for the owned ones.
-export default function CardDialog({ level, first, stacks, pool, settings, ownerUid, deleteFrom, onClose }: {
+export default function CardDialog({ level, first, stacks, pool, settings, mine, ownerUid, deleteFrom, onClose }: {
   level: CardLevel
   first: CardId
   stacks: Stack[]
   pool: PoolCard[] // everything packs hold, for the chance
   settings: CardSettings
-  ownerUid: string | undefined
+  mine: boolean // whether these are the visitor's own cards
+  ownerUid: string | undefined // set when the owner may also change them here
   deleteFrom: string | undefined // whose cards these are, when the visitor may delete them
   onClose: () => void
 }) {
   const [card, setCard] = useState<CardId>(first)
   const [copyId, setCopyId] = useState('')
   const [error, setError] = useState('')
+  const [replaying, setReplaying] = useState(false)
 
   const key = cardKey(card)
   const stack = stacks.find((s) => s.key === key)
@@ -115,6 +119,14 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
     setCard({ levelId: level.levelId, rarity, types: cleanTypes(types) })
   }
 
+  if (replaying && copy) {
+    return (
+      <Replay
+        card={{ ...card, key, id: copy.id, signed: copy.signed, isNew: false, isNewLevel: false }}
+        level={level} pool={pool} settings={settings} onClose={() => setReplaying(false)}
+      />
+    )
+  }
   return (
     <Dialog title={level.name} onClose={onClose} bare>
       <div className="flex flex-col md:flex-row items-center gap-8 md:gap-12 lg:gap-20">
@@ -125,7 +137,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
         <div className="w-full max-w-88 md:w-88 shrink-0 flex flex-col items-center gap-5 text-center text-sm">
           <div className="text-neutral-300 flex flex-col gap-1">
             <p>
-              <RarityName id={card.rarity} /> · {typeNames(card.types) || txt.noType} · {txt.valueOf(cardPoints(settings, card))}
+              <RarityName id={card.rarity} /> · {typeNames(card.types) || txt.noType} · {txt.valueOf(cardPoints(settings, { ...card, signed: copy?.signed }))}
             </p>
             {stack && copy ? (
               <p className="text-neutral-400">
@@ -134,14 +146,14 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
             ) : (
               <p className="text-neutral-500">{txt.notOwned}</p>
             )}
-            {chance > 0 ? (
+            {copy?.signed ? <p className="text-white font-semibold"><SignedRun signed={copy.signed} level={level} /></p> : chance > 0 ? (
               <p title={txt.chanceTitle} className="text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</p>
             ) : <p className="text-neutral-500">{txt.chanceNone}</p>}
             {vintage && <p className="text-amber-200/80">{txt.vintageNote}</p>}
             {level.special && card.types.includes('special') && <p className="text-neutral-400">{txt.designBy} <AuthorName handle={level.special.authorName} /></p>}
             {autograph && (
               <p className="flex flex-wrap items-center justify-center gap-x-2 text-neutral-200">
-                <SignedTag signed={copy.signed} level={level} /> {txt.signedBy} <AuthorName handle={autograph.by} />
+                {txt.signedBy} <AuthorName handle={autograph.by} />
               </p>
             )}
             {chance > 0 && toDraw.map(([id, a]) => (
@@ -163,7 +175,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
           {stack && copy && stack.count > 1 && (
             <div className="flex flex-col gap-2">
               <p className="text-neutral-400 text-xs font-semibold">
-                {txt.copiesOwned(stack.count)} · {txt.valueOf(stackPoints(settings, card, stack.count))}
+                {txt.copiesOwned(stack.count)} · {txt.valueOf(stackPoints(settings, card, stack.copies))}
               </p>
               <div className="flex flex-wrap gap-1.5 justify-center max-h-28 overflow-y-auto">
                 {stack.copies.map(({ id, signed }) => (
@@ -194,6 +206,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
                 {stack.favorite ? txt.unfavorite : txt.favorite}
               </Button>
             )}
+            {mine && copy && !calm() && <Button onClick={() => setReplaying(true)}>▶ {txt.replay}</Button>}
             {level.onList && (
               <Link
                 to={`/ltcl/list?level=${level.levelId}`}
@@ -209,7 +222,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, owner
             <PartWith
               key={copy.id} stack={stack} shown={copy.id} picked={copy.id === copyId}
               title={txt.sell} confirm={txt.sellConfirm} yes={txt.yes}
-              value={(n) => <Money n={n * sellValue(settings, stack)} />}
+              value={(ids) => <Money n={stack.copies.filter((c) => ids.includes(c.id)).reduce((sum, { signed }) => sum + sellValue(settings, { ...stack, signed }), 0)} />}
               after={(cards) => <PointsAfterSale cards={cards} stacks={[stack]} settings={settings} />}
               run={sellCopies}
             />

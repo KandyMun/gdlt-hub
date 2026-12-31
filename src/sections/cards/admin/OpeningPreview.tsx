@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CARD_TYPES, cardKey, drawCard, type CardSettings } from '../rules'
 import { poolOf, type CardLevel, type DrawnCard } from '../data'
+import { signedTypes, signs } from '../special/design'
 import { txt } from '../text'
 import { Button, panelCls } from '../ui'
 import { PACKS } from '../packs/packs'
@@ -41,8 +42,14 @@ export default function OpeningPreview({ levels, settings }: { levels: Map<numbe
   function start(roulette: boolean, packs = 1) {
     const n = (opening?.n ?? 0) + 1
     const cards = Array.from({ length: settings.packSize * packs }, (_, i) => {
-      const card = draw()
-      return card ? [{ ...card, key: cardKey(card), id: `TEST-TEST-${String(i + 1).padStart(4, '0')}`, isNew: Math.random() < 0.5, isNewLevel: false }] : []
+      const drawn = draw()
+      if (!drawn) return []
+      const [id, autograph] = Object.entries(levels.get(drawn.levelId)?.autographs ?? {}).find(([, a]) => a.open && a.given < a.run && signs(a, drawn)) ?? []
+      const card = autograph ? { ...drawn, types: signedTypes(drawn.types) } : drawn
+      return [{
+        ...card, key: cardKey(card), id: `TEST-TEST-${String(i + 1).padStart(4, '0')}`, isNew: Math.random() < 0.5, isNewLevel: false,
+        ...(id && autograph && { signed: { id, n: autograph.given + 1 } }),
+      }]
     }).flat()
     setOpening({ n, packs, roulette, cards: null })
     setTimeout(() => setOpening((o) => (o?.n === n ? { ...o, cards } : o)), SERVER_SECONDS * 1000)

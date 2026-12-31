@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../shared/i18n'
-import SignedStrip from '../cards/SignedStrip'
 import HomeChangelog from './HomeChangelog'
 
 // The hub home page. The top bar (login, language, notifications) is shared via
@@ -83,8 +82,6 @@ export default function HomePage() {
 
         <HomeChangelog />
       </div>
-
-      <SignedStrip className="w-full max-w-5xl mt-6" />
 
       <footer className="mt-16 text-xs text-neutral-600">
         &copy; {new Date().getFullYear()} KandyMan

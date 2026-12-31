@@ -1,3 +1,4 @@
+import { trackTime } from '../../../shared/sounds/sounds'
 import { uploadCardMedia } from '../data'
 import { SHOW_SECONDS, type Clip, type Show, type Sound } from './design'
 
@@ -153,9 +154,9 @@ function fileOf(src: string): Promise<Blob | null> {
   return file
 }
 
-// `start` puts it into `place`, plays it from the beginning and tells how many seconds it takes:
-// null when it can't be played, or not in `wait` seconds.
-export interface Film { start: (place: HTMLElement, wait: number) => Promise<number | null>; stop: () => void }
+// `start` puts it into `place`, has it ready on its first picture and tells how many seconds it
+// takes: null when it can't be played, or not in `wait` seconds. `go` plays it.
+export interface Film { start: (place: HTMLElement, wait: number) => Promise<number | null>; go: () => void; stop: () => void }
 
 export function openClip(show: Show, clip: Clip): Film {
   const film = clip.gif ? gifFilm(clip) : videoFilm(clip, isHeard(show, clip))
@@ -166,6 +167,7 @@ export function openClip(show: Show, clip: Clip): Film {
   }
   return {
     stop,
+    go: () => { if (!stopped) film.go() },
     async start(place, wait) {
       let late: ReturnType<typeof setTimeout> | undefined
       const tooLate = new Promise<null>((done) => { late = setTimeout(() => done(null), wait * 1000) })
@@ -182,8 +184,28 @@ function put(film: HTMLElement, { x, y }: Clip, place: HTMLElement) {
   place.replaceChildren(film)
 }
 
+// A video that the device can't keep up with falls behind, and the sound, which is played apart
+// from it, would stay ahead for good. So the video hurries or waits until they are together again;
+// without a sound it keeps to the clock, by which the card comes out.
+const CHECK = 150 // ms
+const APART = 0.05 // less than this isn't noticed, seconds
+const LOST = 1.5 // more than this can't be made up for by hurrying, such as after being in another tab
+function keepTogether(video: HTMLVideoElement): () => void {
+  const begun = performance.now() - video.currentTime * 1000
+  const timer = setInterval(() => {
+    if (video.ended) return clearInterval(timer)
+    if (video.paused || video.seeking) return
+    const now = trackTime() ?? (performance.now() - begun) / 1000
+    const behind = now - video.currentTime
+    if (behind > LOST && now < video.duration) video.currentTime = now
+    video.playbackRate = Math.abs(behind) < APART ? 1 : Math.min(2, Math.max(0.5, 1 + behind * 1.5))
+  }, CHECK)
+  return () => clearInterval(timer)
+}
+
 // Some phones refuse to play when they save power.
 function videoFilm(clip: Clip, whole: boolean) {
+  let leave = () => {}
   const { video, ready } = videoOf(clip.src, whole)
   videos.delete(keyOf(clip.src, whole))
   return {
@@ -192,11 +214,17 @@ function videoFilm(clip: Clip, whole: boolean) {
       if (stopped() || video.error) return null
       put(video, clip, place)
       await video.play()
-      // It may take a moment to really move, and the sound has to start together with it.
+      // It may take a moment to really move. Then it stands until everything else can start with it.
       while (!video.currentTime && !stopped()) await new Promise((done) => setTimeout(done, 10))
+      video.pause()
       return video.duration || 0
     },
+    go() {
+      video.play().catch(() => {})
+      leave = keepTogether(video)
+    },
     stop() {
+      leave()
       video.pause()
       video.remove()
       video.removeAttribute('src')
@@ -219,6 +247,7 @@ function gifFilm(clip: Clip) {
       put(picture, clip, place)
       return clip.gif
     },
+    go() {}, // it can't be held
     stop() {
       picture.remove()
       URL.revokeObjectURL(address)

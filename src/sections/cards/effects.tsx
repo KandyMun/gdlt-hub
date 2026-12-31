@@ -34,6 +34,7 @@ export const EFFECTS: Record<string, (p: EffectProps) => ReactNode> = {
 export const FULL_PICTURE = ['fullart', 'special']
 
 // Stripes that stand for each type on the ring of chances (packs/OddsGauge.tsx).
+export const SIGNED_COLOURS = ['#fcd34d', '#b45309'] // an autograph isn't a type, but is shown next to them
 export const TYPE_COLOURS: Record<string, string[]> = {
   foil: ['#e2e8f0', '#7d8796'],
   holo: ['#ff9ad5', '#ffe08a', '#8affc1', '#8ab8ff'],

@@ -1,0 +1,103 @@
+/* The big words in the show of a special card (ShowTitle.tsx). --t1, --t2 and --t3 are their
+   colours from the left to the right, --pace how long the movements take, --titled when the
+   words come up (show.css). Long words are written smaller, so that they fit on a phone. */
+.show-name {
+  position: relative;
+  font-size: min(var(--font, clamp(1.5rem, 5.5vh, 3.25rem)), calc(90vw / var(--longest) / 0.85));
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  background: linear-gradient(90deg, var(--t1), var(--t2), var(--t3));
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+.show-name[data-effect='shine'] {
+  background: linear-gradient(90deg, var(--t1), var(--shine), var(--t2), var(--shine), var(--t3)) 0 / 300%;
+  background-clip: text;
+  animation: show-shine calc(var(--pace) * 2.4s) linear infinite;
+}
+.show-name[data-effect='rainbow'] {
+  background: linear-gradient(90deg in hsl longer hue, #ff5c5c, #ff5c5c) 0 / 200%;
+  background-clip: text;
+  animation: show-rainbow calc(var(--pace) * 3s) linear infinite;
+}
+.show-name[data-effect='flicker'] {
+  filter: drop-shadow(0 0 0.18em var(--t2));
+  animation: show-flicker calc(var(--pace) * 2.6s) steps(1) infinite;
+}
+.show-name[data-effect='shake'] {
+  animation: show-shake calc(var(--pace) * 0.5s) linear infinite;
+}
+/* The same words once more, blurred, behind them. */
+.show-name[data-effect='glow']::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: var(--t2);
+  filter: blur(0.22em) brightness(1.3);
+  animation: show-glow calc(var(--pace) * 1s) ease-in-out infinite alternate;
+}
+
+/* Letter by letter. */
+.show-name:is([data-effect='wave'], [data-effect='letters']) {
+  background: none;
+  text-shadow: 0 2px 18px #000;
+}
+.show-name > span {
+  display: inline-block;
+  max-width: 100%;
+}
+.show-name > span + span {
+  margin-left: 0.4em;
+}
+.show-name > span > i {
+  display: inline-block;
+  font-style: normal;
+}
+.show-name[data-effect='wave'] i {
+  animation: show-wave calc(var(--pace) * 1.4s) calc(var(--pace) * var(--i) * 0.08s) ease-in-out infinite;
+}
+.show-name[data-effect='letters'] i {
+  animation: show-letter calc(var(--pace) * 0.45s) calc(var(--titled, 0s) + var(--pace) * var(--i) * 0.07s) cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+
+@keyframes show-shine {
+  to { background-position: -300% 0; }
+}
+@keyframes show-rainbow {
+  to { background-position: -200% 0; }
+}
+@keyframes show-glow {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+@keyframes show-flicker {
+  0%, 100% { opacity: 1; }
+  8% { opacity: 0.35; }
+  11% { opacity: 1; }
+  46% { opacity: 0.6; }
+  49% { opacity: 1; }
+  52% { opacity: 0.25; }
+  56% { opacity: 1; }
+}
+@keyframes show-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translate(-0.05em, 0.03em) rotate(-0.8deg); }
+  40% { transform: translate(0.05em, -0.03em) rotate(0.7deg); }
+  60% { transform: translate(-0.04em, -0.04em) rotate(0.5deg); }
+  80% { transform: translate(0.04em, 0.04em) rotate(-0.6deg); }
+}
+@keyframes show-wave {
+  0%, 60%, 100% { transform: none; }
+  30% { transform: translateY(-0.28em); }
+}
+@keyframes show-letter {
+  from { opacity: 0; transform: translateY(0.7em) scale(0.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .show-name, .show-name::before, .show-name i { animation: none !important; }
+}

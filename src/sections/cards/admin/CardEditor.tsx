@@ -96,6 +96,7 @@ export default function CardEditor({ level, onClose }: { level: CardLevel; onClo
             card={{ levelId: level.levelId, rarity: rarity || 'common', types: look ? [look] : [] }}
             level={preview}
           />
+          <p className="text-neutral-300 text-sm text-center">{txt.cardSize}</p>
           <Select label={txt.preview} value={look} onChange={setLook}
             options={[['', txt.noType], ['fullart', 'Pilna'], ...(animation ? [['special', 'Speciali'] as [string, string]] : [])]} />
         </div>

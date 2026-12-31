@@ -1,4 +1,4 @@
-import { plural } from '../text'
+import { plural, txt } from '../text'
 import { NO_MAIN, TOO_HEAVY, type Problem } from './shader'
 
 // Texts of the workshop, where special cards are made.
@@ -38,6 +38,10 @@ export const wtxt = {
   inPacks: 'Naudojama kortose',
 
   // Pictures for ordinary cards
+  cardSize: txt.cardSize,
+  cardSizeHint: 'Tokiais pikseliais nurodomos vietos ir dydžiai redaktoriuje. Paveikslėlį visai kortai geriausia kelti dvigubai didesnį, 1320×1848 px, kad jis būtų ryškus ir priartinus.',
+  cardSizeMark: 'Tokiais pikseliais nurodoma autografo vieta ir dydis. Failą geriausia kelti bent dvigubai didesnį, nei autografas užims kortoje, kad jis būtų ryškus.',
+  cardSizePictures: 'Paprastoje kortoje nuotrauka užima viršutinius 660×370 px, pilnoje – visą kortą. Kad būtų ryšku, nuotraukos keliamos dvigubai didesnės.',
   picturesIntro: 'Įkelk vieną arba abi nuotraukas. Versija, kuriai nuotraukos neįkelsi, liks tokia, kokia yra dabar.',
   versions: {
     image: {
@@ -153,6 +157,21 @@ export const wtxt = {
   showAt: 'Korta pasirodo, sekundė',
   showAtHint: 'Korta gali pasirodyti bet kuriuo metu, video už jos groja toliau. Keičiant sekundę, video viršuje sustoja ties ja. Kol korta blanki, ji dar nepasirodžiusi.',
   showPlay: 'Žiūrėti per visą ekraną',
+  aura: 'Efektas aplink ištrauktą kortą',
+  auraHint: 'Matomas, kai korta pasirodo per visą ekraną, ir po to, kol žaidėjas pereina prie kitos. Įprastos animacijos šviesos nusidažo tomis pačiomis spalvomis.',
+  auras: {
+    glow: 'Švytėjimas (įprastas)', pulse: 'Pulsuojantis švytėjimas', swirl: 'Sūkurys', rainbow: 'Vaivorykštė', rays: 'Spinduliai', rings: 'Bangos',
+    sparks: 'Kibirkštys', embers: 'Žarijos', stars: 'Žvaigždės', none: 'Be efekto',
+  },
+  auraSize: 'Dydis, %',
+  showTitle: 'Užrašas po kortos ištraukimo',
+  titleHint: 'Didelis užrašas po korta, kai ji rodoma per visą ekraną. Lygio pavadinimas ir tikimybė po juo lieka. Jei tekstą ištrinsi, užrašo nebus.',
+  titleText: 'Tekstas',
+  titleNone: 'be užrašo',
+  titleColours: { colour: 'Spalva kairėje', colour2: 'Spalva viduryje', colour3: 'Spalva dešinėje', shine: 'Blizgesio spalva' },
+  titleEffects: {
+    shine: 'Blizgesys (įprastas)', glow: 'Švytėjimas', rainbow: 'Vaivorykštė', wave: 'Banga', letters: 'Raidė po raidės', flicker: 'Mirgėjimas', shake: 'Drebėjimas', none: 'Be efekto',
+  },
   sound: 'Garso takelis',
   soundSpecial: 'Skambės, kai žaidėjas ištrauks šią kortą iš pakelio, kartu su jos animacija per visą ekraną.',
   soundAutograph: 'Skambės, kai ant ištrauktos kortos atsiras autografas.',
@@ -180,7 +199,7 @@ export const wtxt = {
   picture: 'Vaizdas', // short, for the button that adds one
   file: 'Įkelti failą',
   uploading: 'Įkeliama…',
-  fileHint: 'Paveikslėlis, GIF arba MP4 ar WebM video be garso, iki 15 MB. Video geriau nei GIF: jis mažesnis, stovi, kol kortos niekas neliečia, ir juda shaderyje. Visa korta yra 660×924 taškų.',
+  fileHint: 'Paveikslėlis, GIF arba MP4 ar WebM video be garso, iki 15 MB. Video geriau nei GIF: jis mažesnis, stovi, kol kortos niekas neliečia, ir juda shaderyje. Visa korta yra 660×924 px, jai geriausia 1320×1848 px.',
   levelPicture: 'Lygio paveikslėlis',
   ownFont: (name: string) => `Įkeltas: ${name || 'be pavadinimo'}`,
   fontFile: 'Įkelti savo šriftą',

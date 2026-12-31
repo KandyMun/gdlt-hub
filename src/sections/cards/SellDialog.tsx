@@ -21,7 +21,9 @@ export default function SellDialog({ title, cards, stacks, levels, settings, onC
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const value = cards.reduce((sum, c) => sum + sellValue(settings, parseCardKey(c.key)!), 0)
+  const signed = new Map(stacks.flatMap((s) => s.copies.map((c) => [c.id, c.signed])))
+  const list = cards.map((c) => ({ ...c, signed: signed.get(c.id) }))
+  const value = list.reduce((sum, c) => sum + sellValue(settings, { ...parseCardKey(c.key)!, signed: c.signed }), 0)
 
   async function sell() {
     setBusy(true)
@@ -38,7 +40,7 @@ export default function SellDialog({ title, cards, stacks, levels, settings, onC
   return (
     <Dialog wide title={title} onClose={onClose}>
       {children}
-      <SellList keys={cards.map((c) => c.key)} levels={levels} settings={settings} />
+      <SellList cards={list} levels={levels} settings={settings} />
       {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
         <div className="mr-auto space-y-1">

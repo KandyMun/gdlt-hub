@@ -246,6 +246,41 @@ export function readShow(raw: unknown, allowed: (address: string) => boolean = (
   return wide || tall ? { wide, tall, places: readPlaces(raw.places), ...read(SHOW, raw) } as Show : null
 }
 
+// What is around the card when it is drawn from a pack, in its show and after it (packs/PullAura.tsx).
+// The first is the usual glow; the first colours are the usual ones too.
+export const AURAS = ['glow', 'pulse', 'swirl', 'rainbow', 'rays', 'rings', 'sparks', 'embers', 'stars', 'none'] as const
+export interface Aura {
+  kind: (typeof AURAS)[number]
+  colour: string
+  colour2: string
+  size: number // how far it reaches, 1 is the usual
+  speed: number // how many times faster than usual
+}
+export const AURA_SIZES = [0.3, 2] as const
+export const AURA_SPEEDS = [0.2, 4] as const
+const AURA = { kind: one(AURAS), colour: colour(RARITY), colour2: colour('#ff5fa2'), size: num(1, ...AURA_SIZES), speed: num(1, ...AURA_SPEEDS) }
+export const readAura = (raw?: unknown) => read(AURA, isObject(raw) ? raw : {}) as unknown as Aura
+
+// The words that come up under the card in its show (packs/ShowTitle.tsx). The first values are
+// the usual ones.
+export const TITLE_EFFECTS = ['shine', 'glow', 'rainbow', 'wave', 'letters', 'flicker', 'shake', 'none'] as const
+export interface Title {
+  text: string // none are shown when it is empty
+  effect: (typeof TITLE_EFFECTS)[number]
+  colour: string // from the left…
+  colour2: string
+  colour3: string // …to the right
+  shine: string // the light between them, of `shine`
+  speed: number // how many times faster than usual
+}
+export const TITLE_LONGEST = 40
+export const TITLE_SPEEDS = [0.2, 4] as const
+const TITLE = {
+  text: text('Speciali korta', TITLE_LONGEST), effect: one(TITLE_EFFECTS), colour: colour('#ff9ad5'), colour2: colour(RARITY), colour3: colour('#c4a5ff'),
+  shine: colour('#ffffff'), speed: num(1, ...TITLE_SPEEDS),
+}
+export const readTitle = (raw?: unknown) => read(TITLE, isObject(raw) ? raw : {}) as unknown as Title
+
 export interface Design {
   background: string
   frame: boolean // the frame in the colour of the rarity
@@ -253,6 +288,8 @@ export interface Design {
   layers: Layer[] // from the bottom to the top
   sound: Sound | null
   show: Show | null
+  aura: Aura
+  title: Title
 }
 
 const DESIGN = { background: colour('#17161c'), frame: yes(true), still: num(1, 0, 60) }
@@ -287,7 +324,7 @@ export function readDesign(raw: unknown, allowed: (address: string) => boolean =
   const sound = readSound(raw.sound, allowed)
   const show = readShow(raw.show, allowed)
   if (sound === undefined || show === undefined) return null
-  return { ...read(DESIGN, raw), layers, sound, show } as Design
+  return { ...read(DESIGN, raw), layers, sound, show, aura: readAura(raw.aura), title: readTitle(raw.title) } as Design
 }
 
 // The other thing made in the workshop: pictures for a level's ordinary cards, whose layout
@@ -339,7 +376,9 @@ export function readMark(raw: unknown, allowed: (address: string) => boolean = (
   }
 }
 
-export const SIGNED_TYPES = ['special', 'fullart'] as const // the cards that can be signed, each only without other types
+export const SIGNED_TYPES = ['special', 'fullart'] as const // the cards that can be signed, whatever other types they have
+// The types a drawn card keeps when it gets an autograph; it loses all the others.
+export const signedTypes = (types: string[]) => types.filter((t) => (SIGNED_TYPES as readonly string[]).includes(t))
 export const RUN_MAX = 100 // signed cards of one autograph
 
 // What its maker works on.
@@ -366,7 +405,7 @@ export function readAutograph(raw: unknown, allowed?: (address: string) => boole
   return { type: one(SIGNED_TYPES).read(raw.type) ?? 'special', run: Math.round(num(10, 1, RUN_MAX).read(raw.run) ?? 10), mark, sound }
 }
 
-export const signs = (a: AutographDraft, card: { types: string[] }) => card.types.length === 1 && card.types[0] === a.type
+export const signs = (a: AutographDraft, card: { types: string[] }) => card.types.includes(a.type)
 
 // Who may sign the cards of a level. The LTCL knows people only by name; the names of members
 // are their usernames.

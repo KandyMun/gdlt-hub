@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { play } from '../../../shared/sounds/sounds'
+import { startTogether } from '../../../shared/sounds/together'
 import { RARITIES, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
 import { isExtra, typeNames, type CardLevel, type DrawnCard } from '../data'
-import { txt } from '../text'
+import { cardsN, txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
 import { SignedTag } from '../Marks'
+import { calm } from './beats'
 import { oneIn, percent } from './odds'
 
 // The cards at the end of an opening. One pack: in the order they were drawn, with the
@@ -68,16 +70,22 @@ export default function OpenedCards({ cards, pool, settings, many }: {
 
   // Every card is heard as it appears.
   const heard = useRef(false)
-  useEffect(() => {
-    if (heard.current || !tiles.length) return
-    heard.current = true
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return void play('cardDisplay')
-    const every = Math.ceil(SOUND_GAP / each)
-    for (let i = 0; i < tiles.length; i += every) play('cardDisplay', { after: i * each })
+  const row = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (heard.current || !tiles.length || !row.current) return
+    return startTogether(row.current, {
+      sound: () => {
+        heard.current = true
+        if (calm()) return void play('cardDisplay')
+        const every = Math.ceil(SOUND_GAP / each)
+        for (let i = 0; i < tiles.length; i += every) play('cardDisplay', { after: i * each })
+      },
+    })
   }, [tiles.length, each])
 
   return (
     <div
+      ref={row}
       className="po-row"
       data-marked={best && !many ? '' : undefined}
       style={{ '--count': tiles.length, '--each': `${each}s` } as React.CSSProperties}
@@ -99,7 +107,7 @@ export default function OpenedCards({ cards, pool, settings, many }: {
                 type="button"
                 className="po-pile"
                 title={txt.spread}
-                aria-label={`${txt.spread}: ${RARITIES[rank(card)]?.name}, ${txt.copiesOwned(tile.length)}`}
+                aria-label={`${txt.spread}: ${RARITIES[rank(card)]?.name}, ${cardsN(tile.length)}`}
                 onClick={() => setSpread([...spread, card.rarity])}
               >
                 <CardView card={card} copyId={card.id} signed={card.signed} level={level} />
@@ -108,8 +116,8 @@ export default function OpenedCards({ cards, pool, settings, many }: {
             ) : <CardView card={card} copyId={card.id} signed={card.signed} level={level} />}
             <p className="text-xs text-neutral-400 min-h-8 mt-2">
               <Caption card={card} level={level} />
-              {tile.length > 1 && <span className="block">{txt.copiesOwned(tile.length)}</span>}
-              {card.id === best && chance > 0 && (
+              {tile.length > 1 && <span className="block">{txt.pileMore(tile.length - 1)}</span>}
+              {card.id === best && chance > 0 && !card.signed && (
                 <span title={txt.chanceTitle} className="block text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</span>
               )}
             </p>

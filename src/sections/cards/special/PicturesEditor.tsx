@@ -134,6 +134,7 @@ export default function PicturesEditor({ saved, level, rarity }: { saved: SavedP
         <Button look="main" disabled={busy || empty || (!dirty && (saved.status === 'submitted' || saved.status === 'approved'))} onClick={() => save(true)}>{wtxt.submit}</Button>
         {error && <p className="w-full text-red-400 text-sm">{error}</p>}
       </div>
+      <p className="text-neutral-500 text-xs text-center"><span className="block text-neutral-200 text-sm font-medium">{wtxt.cardSize}</span>{wtxt.cardSizePictures}</p>
       <PicturesView level={level} pictures={pictures} rarity={rarity}>
         {(version) => <Upload version={version} address={pictures[version]} onChange={(address) => setPictures((p) => ({ ...p, [version]: address }))} />}
       </PicturesView>

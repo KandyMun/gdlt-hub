@@ -106,9 +106,10 @@ export const answerCardTrade = onCall({ region: CARDS_REGION }, async (request) 
       const to = await Collection.load(tx, trade.toUid, trade.toName, settings, keys, now)
       if (!from.has(trade.give)) throw refuse('trade-they-lack')
       if (!to.has(trade.want)) throw refuse('not-enough-cards')
+      const [give, want] = [from.describe(trade.give), to.describe(trade.want)]
       points = {
-        from: tradePoints(settings, (key) => from.count(key), trade.give, trade.want),
-        to: tradePoints(settings, (key) => to.count(key), trade.want, trade.give),
+        from: tradePoints(settings, (key) => from.countPlain(key), give, want),
+        to: tradePoints(settings, (key) => to.countPlain(key), want, give),
       }
       for (const c of trade.give) to.add(c.key, { ...from.remove(c), at: now })
       for (const c of trade.want) from.add(c.key, { ...to.remove(c), at: now })

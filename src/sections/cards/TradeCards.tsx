@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CARD_TYPES, RARITIES, TRADE_MAX, cardPoints, typeMultiplier, type CardSettings, type CopyRef } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
-import { hasCopy, partingOrder, shownCopy, type CardLevel, type Stack } from './data'
+import { asShown, hasCopy, hasSigned, partingOrder, shownCopy, type CardLevel, type Stack } from './data'
 import { txt } from './text'
 import { Button, Select, Stepper, inputCls } from './ui'
 import CardView from './CardView'
@@ -24,6 +24,7 @@ export interface TradeSide {
 const PAGE = 60 // cards shown at first; scrolling down adds as many again
 const ANY = 'any'
 const NO_TYPE = 'none'
+const SIGNED = 'signed' // stands among the types
 
 // The orders of the cards, each from the lowest; `Down` turns one around.
 const ORDERS: [value: string, label: string][] = [
@@ -72,11 +73,11 @@ function Side({ side, other, levels, settings }: {
       return level
         && (!q || levelMatches(level, q) || hasCopy(s, q))
         && (rarity === ANY || s.rarity === rarity)
-        && types.every((t) => (t === NO_TYPE ? s.types.length === 0 : s.types.includes(t)))
+        && types.every((t) => (t === NO_TYPE ? s.types.length === 0 : t === SIGNED ? hasSigned(s) : s.types.includes(t)))
         && (!duplicates || s.count > 1)
         && (!lacking || !theirs.has(s.key))
     })
-    .sort((a, b) => way * (kind(a) - kind(b) || cardPoints(settings, a) - cardPoints(settings, b))
+    .sort((a, b) => way * (kind(a) - kind(b) || cardPoints(settings, asShown(a)) - cardPoints(settings, asShown(b)))
       || levels.get(a.levelId)!.name.localeCompare(levels.get(b.levelId)!.name))
 
   // Having no type can't go together with having some.
@@ -100,7 +101,7 @@ function Side({ side, other, levels, settings }: {
       </div>
       <p className="text-xs text-neutral-400 mt-2 mb-1">{txt.findTypes}</p>
       <div className="flex flex-wrap gap-1.5">
-        {[{ id: NO_TYPE, name: txt.noType }, ...CARD_TYPES].map((t) => {
+        {[{ id: NO_TYPE, name: txt.noType }, ...CARD_TYPES, { id: SIGNED, name: txt.signed }].map((t) => {
           const on = types.includes(t.id)
           return (
             <button
@@ -174,7 +175,7 @@ function SideCards({ side, shown, levels, settings, q }: {
               >
                 <CardView card={s} copyId={shownCopy(s).id} signed={shownCopy(s).signed} level={levels.get(s.levelId)!} />
               </button>
-              <p title={txt.valueTitle} className="mt-1 text-xs leading-tight text-neutral-200">{txt.valueOf(cardPoints(settings, s))}</p>
+              <p title={txt.valueTitle} className="mt-1 text-xs leading-tight text-neutral-200">{txt.valueOf(cardPoints(settings, asShown(s)))}</p>
               <div className="flex flex-wrap items-center gap-1 mt-1 min-h-5 text-xs text-neutral-400">
                 {n > 0 && s.count > 1 ? (
                   <Stepper n={n} max={s.count} full={full} onFewer={() => removeOne(s)} onMore={() => add(s)} />

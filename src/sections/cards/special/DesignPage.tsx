@@ -107,14 +107,14 @@ export default function DesignPage() {
             </div>
           )}
           <ShadersOn value={shadersOn}>
-            {saved.design.show && (
-              <section className={`${panelCls} flex flex-col gap-3 mb-4`}>
-                <h2 className="text-white font-semibold text-sm">{wtxt.film}</h2>
-                <ShowFrames show={saved.design.show} />
-                {filmHasSound(saved.design.show) && <p className="text-neutral-400 text-sm">{wtxt.heard}: <span className="text-neutral-200">{saved.design.show.heard ? wtxt.heardFilm : wtxt.heardTrack}</span></p>}
-                <PlayShow design={saved.design} level={level} rarity={rarity} />
-              </section>
-            )}
+            <section className={`${panelCls} flex flex-col gap-3 mb-4`}>
+              <h2 className="text-white font-semibold text-sm">{wtxt.film}</h2>
+              {saved.design.show && <ShowFrames show={saved.design.show} />}
+              {saved.design.show && filmHasSound(saved.design.show) && <p className="text-neutral-400 text-sm">{wtxt.heard}: <span className="text-neutral-200">{saved.design.show.heard ? wtxt.heardFilm : wtxt.heardTrack}</span></p>}
+              <p className="text-neutral-400 text-sm">{wtxt.aura}: <span className="text-neutral-200">{wtxt.auras[saved.design.aura.kind]}</span></p>
+              <p className="text-neutral-400 text-sm">{wtxt.showTitle}: <span className="text-neutral-200">{saved.design.title.text.trim() || wtxt.titleNone}</span></p>
+              <PlayShow design={saved.design} level={level} rarity={rarity} />
+            </section>
             <CardView card={{ levelId: level.levelId, rarity, types: ['special'] }} copyId="7K3F-9QXM-2B8D" level={level} design={saved.design} playing />
           </ShadersOn>
         </div>

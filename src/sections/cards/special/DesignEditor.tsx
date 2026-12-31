@@ -13,11 +13,13 @@ import { saveDesign, type SavedSpecial } from './designs'
 import { useHistory } from './history'
 import LayerFields, { type Tab } from './LayerFields'
 import LayerList from './LayerList'
+import AuraField from './AuraField'
 import { check } from './shader'
 import { filmHasSound } from './clips'
 import ShowField, { PlayShow, ShowSound } from './ShowField'
 import SoundField from './SoundField'
 import { wtxt } from './text'
+import TitleField from './TitleField'
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 const asText = (d: Design) => JSON.stringify(readDesign(d))
@@ -234,12 +236,14 @@ export default function DesignEditor({ saved, level, rarity }: {
               <button key={way} type="button" aria-pressed={effects === way} className={tab(effects === way)} onClick={() => setEffects(way)}>{wtxt.effectsWays[way]}</button>
             ))}
           </div>
-          <div ref={preview} className="relative" style={{ width: 'min(100%, 30rem, calc((100dvh - 25rem) * 660 / 924))', minWidth: 'min(100%, 16rem)' }}>
+          <p className="text-neutral-200 text-sm font-medium">{wtxt.cardSize}</p>
+          <div ref={preview} className="relative" style={{ width: 'min(100%, 30rem, calc((100dvh - 27rem) * 660 / 924))', minWidth: 'min(100%, 16rem)' }}>
             <CardView card={{ levelId: level.levelId, rarity, types: ['special'] }} copyId="7K3F-9QXM-2B8D" level={level} design={shown} playing paused={effects === 'stop'} />
             {arranging && (
               <Arrange layers={design.layers} picked={layer} boxOf={seen} onPick={setPicked} onPlace={(id, place, mark) => setLayer(id, place, mark)} />
             )}
           </div>
+          <p className="text-neutral-500 text-xs text-center max-w-md">{wtxt.cardSizeHint}</p>
           <p className="text-neutral-500 text-xs text-center max-w-md">{arranging ? wtxt.arrangeHint : wtxt.lookHint}</p>
         </section>
 
@@ -260,6 +264,8 @@ export default function DesignEditor({ saved, level, rarity }: {
                 <ShowSound show={design.show} onChange={(set, mark) => history.change((d) => ({ ...d, show: d.show && { ...d.show, ...set } }), mark)} />
               )}
               {!(design.show?.heard && filmHasSound(design.show)) && <SoundField sound={design.sound} hint={wtxt.soundSpecial} onChange={(sound) => setCard({ sound })} />}
+              <AuraField design={shown} level={level} rarity={rarity} onChange={(set, mark) => history.change((d) => ({ ...d, aura: { ...d.aura, ...set } }), mark)} />
+              <TitleField title={design.title} rarity={rarity} onChange={(set, mark) => history.change((d) => ({ ...d, title: { ...d.title, ...set } }), mark)} />
               <PlayShow design={shown} level={level} rarity={rarity} />
             </div>
           )}

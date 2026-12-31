@@ -18,9 +18,17 @@
   animation: show-in 0.25s both, show-out var(--fade) calc(var(--end) - var(--fade)) forwards;
 }
 .show > *,
+.show-lights > *,
 .show-place > * {
   grid-area: 1 / 1;
 }
+.show-usual {
+  --titled: calc(var(--show) * 0.44);
+}
+.show-own {
+  --titled: calc(var(--at) + 0.35s);
+}
+.show-lights,
 .show-place {
   display: contents;
 }
@@ -39,24 +47,24 @@
   width: 220vmax;
   height: 220vmax;
   border-radius: 50%;
-  background: repeating-conic-gradient(transparent 0 7deg, color-mix(in srgb, var(--rarity) 70%, transparent) 10deg, transparent 13deg 20deg);
+  background: repeating-conic-gradient(transparent 0 7deg, color-mix(in srgb, var(--c1) 70%, transparent) 10deg, transparent 13deg 20deg);
   mask: radial-gradient(closest-side, #000, transparent 65%);
   animation: show-rays var(--show) ease-in-out both, show-turn 24s linear infinite;
 }
 .show-rays-back {
-  background: repeating-conic-gradient(transparent 0 12deg, #ff5fa2aa 16deg, transparent 20deg 26deg, #7c3aedcc 30deg, transparent 34deg 40deg);
+  background: repeating-conic-gradient(transparent 0 12deg, color-mix(in srgb, var(--c2) 67%, transparent) 16deg, transparent 20deg 26deg, color-mix(in srgb, var(--c3) 80%, transparent) 30deg, transparent 34deg 40deg);
   animation-direction: normal, reverse;
 }
 .show-ring {
   width: var(--w);
   aspect-ratio: 1;
-  border: 6px solid var(--rarity);
+  border: 6px solid var(--c1);
   border-radius: 50%;
-  box-shadow: 0 0 40px var(--rarity), inset 0 0 40px var(--rarity);
+  box-shadow: 0 0 40px var(--c1), inset 0 0 40px var(--c1);
   animation: show-ring var(--show) ease-out both;
 }
 .show-ring-late {
-  border-color: #ff5fa2;
+  border-color: var(--c2);
   animation-delay: 0.16s;
 }
 .show-spark {
@@ -64,7 +72,7 @@
   aspect-ratio: 1;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 12px 3px var(--rarity);
+  box-shadow: 0 0 12px 3px var(--c1);
   animation: show-spark var(--show) cubic-bezier(0.1, 0.7, 0.3, 1) both;
 }
 .show-cards {
@@ -82,8 +90,8 @@
   animation: show-plain var(--show) ease-in both;
 }
 .show-special {
-  border-radius: 5% / 3.6%;
-  box-shadow: 0 0 90px 12px color-mix(in srgb, var(--rarity) 70%, transparent);
+  position: relative;
+  isolation: isolate; /* the effect around the card is behind it */
   animation: show-special var(--show) both;
 }
 .show-title {
@@ -97,19 +105,7 @@
   text-shadow: 0 2px 18px #000;
   animation: show-title var(--show) both;
 }
-.show-title b {
-  font-size: clamp(1.5rem, 5.5vh, 3.25rem);
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  background: linear-gradient(90deg, #ff9ad5, #fff, var(--rarity), #fff, #c4a5ff) 0 / 300%;
-  background-clip: text;
-  color: transparent;
-  text-shadow: none;
-  animation: show-shine 2.4s linear infinite;
-}
-.show-title span {
+.show-title > span {
   font-size: clamp(1rem, 2.6vh, 1.5rem);
   font-weight: 600;
 }
@@ -247,9 +243,6 @@
 @keyframes show-title {
   0%, 44% { opacity: 0; transform: translateY(40px) scale(0.8); }
   54%, 100% { opacity: 1; transform: none; }
-}
-@keyframes show-shine {
-  to { background-position: -300% 0; }
 }
 @keyframes show-flash {
   0%, 32% { opacity: 0; }

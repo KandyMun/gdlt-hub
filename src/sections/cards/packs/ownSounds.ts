@@ -6,7 +6,7 @@ import { loadSpecial } from '../special/designs'
 import { SIGNED, SPECIAL } from './beats'
 
 // Sounds that the makers of special cards and autographs gave them. They are heard in place of
-// the usual `special` and `autograph` effects.
+// the usual `special` and `signed` effects.
 
 interface Shown { card: DrawnCard; level: CardLevel }
 
@@ -42,7 +42,7 @@ export function playOwn(shown: Shown, beat: string, { pitch, film = null }: { pi
       const sound = left.shift()
       stop = sound
         ? playTrack(sound.src, { volume: sound.volume, longest: SOUND_SECONDS, onEnd: (played) => { if (!played) next() } })
-        : play(beat === SIGNED ? 'autograph' : beat, { pitch })
+        : play(beat, { pitch })
     }
     next()
   })

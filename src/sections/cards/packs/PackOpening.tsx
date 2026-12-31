@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { play } from '../../../shared/sounds/sounds'
+import { startTogether } from '../../../shared/sounds/together'
 import { CARD_TYPES, RARITIES, exactChance, type CardSettings, type PoolCard } from '../rules'
 import { imagesOf, poolOf, type CardLevel, type DrawnCard } from '../data'
-import { TYPE_COLOURS } from '../effects'
+import { SIGNED_COLOURS, TYPE_COLOURS } from '../effects'
+import { hexOf } from '../special/design'
+import { useSpecial } from '../special/designs'
 import { txt } from '../text'
 import { Button, Dialog } from '../ui'
 import CardView from '../CardView'
-import { FULL, SHOWN, SIGNED, SPECIAL, beatsOf, cardAt, paceOf } from './beats'
+import { SignedRun } from '../Marks'
+import { FULL, SHOWN, SIGNED, SPECIAL, beatsOf, calm, cardAt, paceOf } from './beats'
 import Chance from './Chance'
 import OpenedCards, { Caption } from './OpenedCards'
 import { playOwn, prepareOwn } from './ownSounds'
 import Pack from './Pack'
 import PackRoulette from './PackRoulette'
 import type { PackLook } from './packs'
+import PullAura from './PullAura'
 import SpecialShow from './SpecialShow'
 import './opening.css'
 
@@ -24,6 +29,7 @@ const SECONDS = {
   turn: 0.6, // one card turns over
   rest: 0.5, // it is looked at before it gets its first type
   type: 0.85, // one type is put on it
+  spin: 0.95, // a card turns all the way around into a signed one
   unfold: 0.6, // meanwhile the picture of a full card grows ("Unfolding" in card.css)
 }
 
@@ -64,21 +70,27 @@ function after({ nth, stage, at, done, fast }: Step, count: number, packs: numbe
 
 // The colours of a type, for the ring around the card and the label under it.
 const coloursOf = (type: string) => {
-  const colours = TYPE_COLOURS[type] ?? ['#fcd34d', '#b45309'] // an autograph
+  const colours = TYPE_COLOURS[type] ?? SIGNED_COLOURS
   return { '--c1': colours[0], '--c2': colours.at(-1) } as React.CSSProperties
 }
 
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// The light behind the card in front. Once it is a special one, its maker's choice takes its place.
+function Behind({ card, level, special }: { card: DrawnCard; level: CardLevel; special: boolean }) {
+  const aura = useSpecial(special ? level : null)?.aura
+  const rarity = RARITIES.find((r) => r.id === card.rarity)?.color ?? '#ffffff'
+  if (aura && aura.kind !== 'glow') return <PullAura aura={aura} rarity={rarity} />
+  return <div className="po-glow" style={aura && { '--rarity': hexOf(aura.colour, rarity), scale: aura.size } as React.CSSProperties} />
+}
 
 // The window in which packs are opened, one after another. `cards` is null until the
 // server answers; the pack is torn open meanwhile and then trembles. The cards are never
 // turned over by themselves, each one waits for a click, and so does the next pack after the
 // last card of one. With one pack, a click during a movement hurries to the next part; with
 // several, only the buttons skip anything. A card gets its types one after another, a special
-// one with a show of its own. Skipping turns the rest over quickly, one after another, and
+// one with a show of its own, and a signed one turns around for its autograph. Skipping turns the rest over quickly, one after another, and
 // stops at the rare ones (paceOf in beats.ts); skipping once more shows all of them. Give it a new `key` for every opening, so that it starts from
 // the beginning.
-export default function PackOpening({ pack, size, packs = 1, cards: drawn, levels, settings, roulette, onClose, children }: {
+export default function PackOpening({ pack, size, packs = 1, cards: drawn, levels, settings, roulette, replay, onClose, children }: {
   pack: PackLook
   size: number
   packs?: number // how many are opened at once
@@ -86,12 +98,14 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   levels: Map<number, CardLevel>
   settings: CardSettings
   roulette?: { pool: PoolCard[] } // open as a roulette instead
+  replay?: { pool: PoolCard[]; again: () => void } // only shows once more how the one card was drawn (Replay.tsx)
   onClose: () => void
-  children: React.ReactNode // buttons shown at the end
+  children?: React.ReactNode // buttons shown at the end
 }) {
-  const [step, setStep] = useState<Step>(() => (calm() ? ALL : { nth: 0, stage: 'tear', at: 0, done: 0 }))
+  const [step, setStep] = useState<Step>(() => (calm() ? ALL : replay ? { nth: 0, stage: 'card', at: 0, done: 0 } : { nth: 0, stage: 'tear', at: 0, done: 0 }))
   const many = packs > 1
-  const pool = useMemo(() => poolOf(levels), [levels])
+  const inPacks = useMemo(() => poolOf(levels), [levels])
+  const pool = replay?.pool ?? inPacks
   const shown = (list?: DrawnCard[] | null) => list?.flatMap((card) => {
     const level = levels.get(card.levelId)
     return level ? [{ card, level }] : []
@@ -112,13 +126,57 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const run = step.run ?? 0
   const nextRun = pace === 'quick' ? run + 1 : 0
   const next = after({ ...step, done }, count, packs, beats.length, nextRun)
+  const stage = cards || (step.stage === 'tear' && !roulette) ? step.stage : 'wait'
+  const current = stage === 'card' ? cards?.[step.at] : undefined
+
+  // What is heard at every step (the files are in shared/sounds/effects). It starts together with
+  // the movements, and only then does the time of the step begin, so that a slow device doesn't
+  // cut them short.
+  const scene = useRef<HTMLDivElement>(null)
+  const started = useRef<Promise<void>>(Promise.resolve())
+  const tearing = useRef<() => void>(undefined) // stops the sound of the tearing
+  const own = useRef<() => void>(undefined) // stops the sound of a special card or an autograph
+  const got = beats.slice(0, done).filter((b) => b !== SHOWN)
+  const sound = roulette || stage === 'ready' || stage === 'wait' || stage === 'all' ? null
+    : stage === 'tear' ? 'packOpenStart'
+      : stage === 'out' ? 'packOpenEnd'
+        : done === 0 || pace === 'quick' ? 'cardFlip'
+          : beats[done - 1] === SHOWN ? null : beats[done - 1]
+  const pitch = stage === 'card' && sound !== SIGNED ? Math.max(0, got.length - 1) * HIGHER : 0 // an autograph isn't a type
+  useLayoutEffect(() => {
+    tearing.current?.()
+    tearing.current = undefined
+    // Heard until the next one, or until the card is put away.
+    const special = sound === SPECIAL || sound === SIGNED
+    if (special || stage !== 'card' || sound === 'cardFlip') own.current?.()
+    if (!scene.current || sound === SPECIAL) return // a special card's show starts its sound itself
+    let begin = () => {}
+    started.current = new Promise((done) => { begin = done })
+    return startTogether(scene.current, {
+      heard: !!sound, hurry: pace === 'quick', moving: begin,
+      sound: () => {
+        if (!sound) return
+        if (special && turned) { own.current = playOwn(turned, sound, { pitch }); return }
+        const stop = play(sound, { pitch })
+        if (stage === 'tear') tearing.current = stop
+      },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for every step; the rest follows from it
+  }, [`${stage} ${nth} ${at} ${sound === 'cardFlip' ? 0 : done}`])
+  // Does something so many seconds after the step has begun.
+  const inTime = useCallback((what: () => void, seconds: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let off = false
+    started.current.then(() => { if (!off) timer = setTimeout(what, seconds * 1000) })
+    return () => { off = true; clearTimeout(timer) }
+  }, [])
+
   // The parts that end by themselves.
   const moving = !roulette && (step.stage === 'tear' || (step.stage === 'out' && loaded)) ? step.stage : null
   useEffect(() => {
     if (!moving) return
-    const timer = setTimeout(() => setStep({ nth, stage: moving === 'tear' ? 'out' : 'ready', at: 0, done: 0 }), secondsOf(nth)[moving] * 1000)
-    return () => clearTimeout(timer)
-  }, [moving, nth])
+    return inTime(() => setStep({ nth, stage: moving === 'tear' ? 'out' : 'ready', at: 0, done: 0 }), secondsOf(nth)[moving])
+  }, [moving, nth, inTime])
 
   // The types that the card in front still has to get.
   const left = beats.length - done
@@ -126,9 +184,8 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const show = beats[done - 1] === SPECIAL // it says itself when it ends
   useEffect(() => {
     if (left <= 0 || show) return
-    const timer = setTimeout(() => setStep({ nth, stage: 'card', at, done: done + 1, fast }), wait * 1000)
-    return () => clearTimeout(timer)
-  }, [left, wait, show, nth, at, done, fast])
+    return inTime(() => setStep({ nth, stage: 'card', at, done: done + 1, fast }), wait)
+  }, [left, wait, show, nth, at, done, fast, inTime])
 
   // After skipping, the next card comes by itself.
   const stay = left > 0 || !pace || pace === 'hand' ? 0
@@ -136,9 +193,8 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
       : SLOW + (done === 0 ? SECONDS.turn : 0)
   useEffect(() => {
     if (!stay) return
-    const timer = setTimeout(() => setStep((now) => (now.nth === nth && now.at === at ? after({ ...now, done }, count, packs, 0, nextRun) : now)), stay * 1000)
-    return () => clearTimeout(timer)
-  }, [stay, nth, at, done, count, packs, nextRun])
+    return inTime(() => setStep((now) => (now.nth === nth && now.at === at ? after({ ...now, done }, count, packs, 0, nextRun) : now)), stay)
+  }, [stay, nth, at, done, count, packs, nextRun, inTime])
   // Their pictures are asked for ahead, of several packs because the cards go by ever faster.
   useEffect(() => {
     if (!fast) return
@@ -149,35 +205,6 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
     }
   }, [fast, drawn, nth, each, levels])
 
-  const stage = cards || (step.stage === 'tear' && !roulette) ? step.stage : 'wait'
-  const current = stage === 'card' ? cards?.[step.at] : undefined
-
-  // What is heard at every step (the files are in shared/sounds/effects).
-  const heard = useRef('') // the step whose sound was played already
-  const tearing = useRef<() => void>(undefined) // stops the sound of the tearing
-  const own = useRef<() => void>(undefined) // stops the sound of a special card or an autograph
-  const got = beats.slice(0, done).filter((b) => b !== SHOWN)
-  const sound = roulette || stage === 'ready' || stage === 'wait' || stage === 'all' ? null
-    : stage === 'tear' ? 'packOpenStart'
-      : stage === 'out' ? 'packOpenEnd'
-        : done === 0 || pace === 'quick' ? 'cardFlip'
-          : beats[done - 1] === SHOWN ? null : beats[done - 1]
-  const pitch = stage === 'card' ? Math.max(0, got.length - 1) * HIGHER : 0
-  useEffect(() => {
-    const now = `${stage} ${nth} ${at} ${sound === 'cardFlip' ? 0 : done}`
-    if (heard.current === now) return
-    heard.current = now
-    tearing.current?.()
-    tearing.current = undefined
-    // Heard until the next one, or until the card is put away.
-    const special = sound === SPECIAL || sound === SIGNED
-    if (special || stage !== 'card' || sound === 'cardFlip') own.current?.()
-    if (!sound) return
-    if (sound === SPECIAL) return // starts together with its show
-    if (special && turned) { own.current = playOwn(turned, sound, { pitch }); return }
-    const stop = play(sound, { pitch })
-    if (stage === 'tear') tearing.current = stop
-  }, [stage, nth, at, done, sound, pitch, turned])
   useEffect(() => () => own.current?.(), [])
   useEffect(() => {
     if (drawn && !roulette) prepareOwn(cards ?? [])
@@ -186,6 +213,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
 
   // How likely the card in front is, with the types it has got so far. 0 when packs no longer hold it.
   const chance = current ? exactChance(pool, settings, cardAt(current.card, done)) : 0
+  const signed = current && cardAt(current.card, done).signed
   const toAll = () => setStep(ALL)
   // The card in front still gets what it was about to; from a finished one it goes on.
   const skip = () => setStep(fast ? ALL
@@ -194,13 +222,17 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const last = done > 0 && pace !== 'quick' ? beats[done - 1] : undefined // what it has just got
   const waits = stage === 'ready' || (stage === 'card' && (!many || left === 0 || done === 0)) || (!many && stage === 'out') // for a click
   // Before a card gets its first type nothing gives away that it will.
-  const label = stage !== 'card' ? txt.turnFirst
+  const label = replay ? (left > 0 ? txt.hurry : txt.close) : stage !== 'card' ? txt.turnFirst
     : left > 0 && done > 0 ? txt.hurry
       : step.at + 1 < count ? txt.nextCard : nth + 1 < packs ? txt.nextPack : txt.toAll
+  const finished = !!replay && left === 0
+  const over = !!replay && step.stage === 'all'
+  useEffect(() => { if (over) onClose() }, [over, onClose])
+  if (over) return null
   const click = () => { if (waits || (!many && step.stage === 'tear')) setStep(next) }
 
   return (
-    <Dialog wide bare={!!roulette && stage !== 'all'} title={!many ? pack.name : stage === 'all' ? `${pack.name} × ${packs}` : `${pack.name} · ${nth + 1} / ${packs}`} onClose={stage === 'all' ? onClose : toAll}>
+    <Dialog wide bare={!!roulette && stage !== 'all'} title={replay ? current?.level.name : !many ? pack.name : stage === 'all' ? `${pack.name} × ${packs}` : `${pack.name} · ${nth + 1} / ${packs}`} onClose={stage === 'all' ? onClose : toAll}>
       {stage === 'all' ? (
         <div className="po-all">
           {all && <OpenedCards cards={all} pool={pool} settings={settings} many={many} />}
@@ -211,6 +243,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
       ) : (
         <div
           key={nth}
+          ref={scene}
           className="po"
           data-stage={stage}
           style={{
@@ -226,53 +259,59 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
               onEnd={() => setStep(next)} onClick={many ? undefined : click} onSkip={() => setStep(next)}
             />
           )}
-          <div className="po-scene" onClick={click}>
-            {current && <div key={step.at} className="po-glow" />}
+          <div className="po-scene" onClick={finished ? undefined : click}>
+            {current && <Behind key={step.at} {...current} special={got.includes(SPECIAL)} />}
             <div className="po-cards">
               {cards?.slice(0, size).map(({ card, level }, i) => {
                 const got = i < step.at ? Infinity : i === step.at ? done : 0
                 const now = cardAt(card, got)
                 const unfolding = i === step.at && last === FULL
+                const spinning = i === step.at && last === SIGNED
                 const whole = now.types.length === card.types.length && !now.signed === !card.signed
                 return (
                   <div
                     key={card.id}
                     className="po-card"
                     data-at={stage !== 'card' || i > step.at ? 'waiting' : i < step.at ? 'gone' : 'up'}
+                    data-spin={spinning ? '' : undefined}
                     style={{ '--below': Math.max(0, i - step.at), zIndex: size - i } as React.CSSProperties}
                   >
                     <div className="po-back"><CardView card={card} level={level} faceDown /></div>
                     {/* The finished card is there from the start, so that its pictures have time to load. */}
-                    <div className="po-front" data-hit={i === step.at && last && last !== SHOWN && last !== FULL ? got % 2 : undefined}>
+                    <div className="po-front" data-hit={i === step.at && last && last !== SHOWN && last !== FULL && !spinning ? got % 2 : undefined}>
                       <div style={whole ? undefined : { visibility: 'hidden' }}>
                         <CardView card={card} copyId={card.id} signed={card.signed} level={level} playing={whole && stage === 'card' && i === step.at && last !== SPECIAL} unfolding={whole && unfolding} />
                       </div>
-                      {!whole && <div><CardView card={now} copyId={card.id} signed={now.signed} level={level} unfolding={unfolding} /></div>}
+                      {/* While it turns around, the card as it was before. */}
+                      {(!whole || spinning) && <div><CardView card={spinning ? cardAt(card, got - 1) : now} copyId={card.id} level={level} unfolding={unfolding} /></div>}
                     </div>
                   </div>
                 )
               })}
             </div>
-            {current && last && last !== SPECIAL && last !== SHOWN && <i key={`${step.at} ${done}`} className="po-ring" style={coloursOf(last)} />}
+            {current && last && last !== SPECIAL && last !== SHOWN && <i key={`${step.at} ${done}`} className="po-ring" data-late={last === SIGNED ? '' : undefined} style={coloursOf(last)} />}
             {stage !== 'ready' && stage !== 'card' && <div className="po-pack"><Pack pack={pack} size={size} /></div>}
           </div>
           {/* What the card has got so far. */}
           <p key={`types ${step.at}`} className="po-types">
             {current && beats.slice(0, done).filter((b) => b !== SHOWN).map((b) => (
-              <b key={b} style={coloursOf(b)}>{b === SIGNED ? txt.signed : CARD_TYPES.find((t) => t.id === b)?.name}</b>
+              <b key={b} data-late={b === SIGNED ? '' : undefined} style={coloursOf(b)}>{b === SIGNED ? txt.signed : CARD_TYPES.find((t) => t.id === b)?.name}</b>
             ))}
           </p>
-          <p className="po-chance">{chance > 0 && <Chance key={step.at} of={chance} />}</p>
+          <p className="po-chance">
+            {signed && current ? <span className="po-chance-number" data-late=""><SignedRun signed={signed} level={current.level} /></span>
+              : chance > 0 && <Chance key={step.at} of={chance} />}
+          </p>
           <p className="po-caption">
             {(stage === 'out' || stage === 'ready') && <span>{txt.turnHint}</span>}
-            {current && <span key={step.at}><Caption level={current.level} card={{ ...cardAt(current.card, done), types: [], isNew: current.card.isNew && left <= 0 }} /></span>}
+            {current && <span key={step.at}><Caption level={current.level} card={{ ...cardAt(current.card, done), types: [], signed: undefined, isNew: current.card.isNew && left <= 0 }} /></span>}
           </p>
           <div className="flex justify-center gap-2">
             <Button look="main" disabled={!waits} onClick={click}>
               {label}
             </Button>
             {many && !fast && nth + 1 < packs && <Button disabled={!loaded} onClick={() => setStep(afterPack(nth, packs))}>{txt.skipPack}</Button>}
-            <Button onClick={skip}>{fast ? txt.toAll : many ? txt.skipPacks : txt.skipAll}</Button>
+            {replay ? <Button onClick={replay.again}>{txt.replayAgain}</Button> : <Button onClick={skip}>{fast ? txt.toAll : many ? txt.skipPacks : txt.skipAll}</Button>}
           </div>
         </div>
       )}

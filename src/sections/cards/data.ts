@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage'
 import { cardFunctions, db, storage } from '../../shared/firebase'
@@ -98,35 +98,10 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
 
 // Autographs that are still in packs, those with the fewest left first.
 export interface Signable { id: string; level: CardLevel; autograph: Autograph; left: number }
-const SIGNABLE_FOR = 5 * 60_000 // how long the same answer is used, milliseconds
-let signable: { at: number; list: Promise<Signable[]> } | null = null
-
-// For pages that need no other cards: it reads only the levels that have autographs, not the
-// whole list, because sorting by a field leaves out everything without it.
-async function loadSignable(): Promise<Signable[]> {
-  const defs = (await getDocs(query(collection(db, 'cards'), orderBy('autographs')))).docs
-    .map((d) => ({ id: d.id, def: d.data() as CardDef, signed: Object.entries((d.data() as CardDef).autographs ?? {}).filter(([, a]) => a.open && a.given < a.run) }))
-    .filter(({ def, signed }) => isRarity(def.rarity) && signed.length > 0)
-  const lists = await Promise.all(defs.map(async ({ id, def, signed }) => {
-    const level = toCardLevel(Number(id), (await getDoc(doc(db, 'levels', id))).data() as LtclLevel | undefined, def)
-    return signed.map(([work, autograph]) => ({ id: work, level, autograph, left: autograph.run - autograph.given }))
-  }))
-  return lists.flat().sort((a, b) => a.left - b.left)
-}
-
-export function useSignable(): Signable[] {
-  const [list, setList] = useState<Signable[]>([])
-  useEffect(() => {
-    let wanted = true
-    if (!signable || Date.now() - signable.at > SIGNABLE_FOR) {
-      signable = { at: Date.now(), list: loadSignable() }
-      signable.list.catch(() => { signable = null })
-    }
-    signable.list.then((all) => { if (wanted) setList(all) }, (e) => console.error('Signed cards:', e))
-    return () => { wanted = false }
-  }, [])
-  return list
-}
+const signedOn = (level: CardLevel): Signable[] => (!level.onList || !level.rarity ? [] : Object.entries(level.autographs)
+  .filter(([, a]) => a.open && a.given < a.run)
+  .map(([id, autograph]) => ({ id, level, autograph, left: autograph.run - autograph.given })))
+export const signableOf = (levels: Map<number, CardLevel>) => [...levels.values()].flatMap(signedOn).sort((a, b) => a.left - b.left)
 
 // The pictures to try for a card, best first. A card without one of its own shows the other.
 export function imagesOf(l: CardLevel, full = false): string[] {
@@ -249,6 +224,11 @@ const NO_STACKS: Stack[] = []
 
 // The copy that stands for all of them: a signed one, otherwise the oldest.
 export const shownCopy = (s: { copies: Copy[] }): Copy => s.copies.find((c) => c.signed) ?? s.copies[0]
+export const hasSigned = (s: { copies: Copy[] }) => s.copies.some((c) => c.signed)
+// The card as that copy, for its value.
+export const asShown = (s: Stack) => ({ ...s, signed: shownCopy(s).signed })
+// How many copies of a card there are without an autograph, for `tradePoints`.
+export const plainOf = (copies: Copy[] = []) => copies.filter((c) => !c.signed).length
 // The copies in the order they are parted with: the newest first, so that the oldest stays,
 // and signed ones after all the others.
 export const partingOrder = (copies: Copy[]): Copy[] =>
@@ -256,16 +236,16 @@ export const partingOrder = (copies: Copy[]): Copy[] =>
 // What can be sold without losing the card itself. Signed copies never count as extra ones.
 export const extraCopies = (copies: Copy[]): Copy[] => partingOrder(copies).slice(0, -1).filter((c) => !c.signed)
 
-// The ids of the copies a player has of a few cards, by card key. Null while loading.
-export function useOwned(uid: string, keys: string[]): Map<string, string[]> | null {
+// The copies a player has of a few cards, by card key. Null while loading.
+export function useOwned(uid: string, keys: string[]): Map<string, Copy[]> | null {
   const wanted = [...new Set(keys)].sort().join(' ')
-  const [state, setState] = useState<{ of: string; owned: Map<string, string[]> }>()
+  const [state, setState] = useState<{ of: string; owned: Map<string, Copy[]> }>()
   const of = `${uid} ${wanted}`
   useEffect(() => {
     const list = wanted.split(' ').filter(Boolean)
-    const owned = new Map<string, string[]>()
+    const owned = new Map<string, Copy[]>()
     const stops = list.map((key) => onSnapshot(doc(db, 'cardPlayers', uid, 'stacks', key), (snap) => {
-      owned.set(key, ((snap.data()?.copies ?? []) as Copy[]).map((c) => c.id))
+      owned.set(key, (snap.data()?.copies ?? []) as Copy[])
       if (owned.size === list.length) setState({ of: `${uid} ${wanted}`, owned: new Map(owned) })
     }))
     return () => stops.forEach((stop) => stop())

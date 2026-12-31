@@ -143,6 +143,11 @@ export class Collection {
     return this.stacks.get(key)?.copies.length ?? 0
   }
 
+  // Those without an autograph, for `tradePoints`.
+  countPlain(key: string): number {
+    return this.stacks.get(key)?.copies.filter((c) => !c.signed).length ?? 0
+  }
+
   copiesOfLevel(levelId: number): number {
     return this.levels[levelId] ?? 0
   }
@@ -175,9 +180,9 @@ export class Collection {
   private change(key: string, copies: Copy[]): void {
     const card = parseCardKey(key)
     if (!card || !this.stacks.has(key)) throw new Error(`card not loaded: ${key}`)
-    const before = this.count(key)
-    this.score += stackPoints(this.settings, card, copies.length) - stackPoints(this.settings, card, before)
-    this.levels[card.levelId] = (this.levels[card.levelId] ?? 0) + copies.length - before
+    const before = this.stacks.get(key)?.copies ?? []
+    this.score += stackPoints(this.settings, card, copies) - stackPoints(this.settings, card, before)
+    this.levels[card.levelId] = (this.levels[card.levelId] ?? 0) + copies.length - before.length
     if (this.levels[card.levelId] <= 0) delete this.levels[card.levelId]
     this.stacks.set(key, {
       ...card,
@@ -241,7 +246,7 @@ export async function recount(uid: string): Promise<void> {
     const levels: Record<string, number> = {}
     for (const d of stacks.docs) {
       const s = d.data() as Stack
-      score += stackPoints(settings, s, s.copies.length)
+      score += stackPoints(settings, s, s.copies)
       levels[s.levelId] = (levels[s.levelId] ?? 0) + s.copies.length
     }
     tx.update(playerRef(uid), { score, levels })

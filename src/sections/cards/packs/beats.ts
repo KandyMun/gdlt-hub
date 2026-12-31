@@ -2,7 +2,8 @@ import { CARD_TYPES } from '../rules'
 import type { DrawnCard } from '../data'
 
 // What happens to a card after it is turned over: it shows as a plain one first, then gets its
-// types one after another, from the most common to the rarest, and an autograph at the end.
+// types one after another, from the most common to the rarest, and at the end it turns around into
+// a signed one, if it is.
 // This is the order the server draws in too: the rarity, the level, then a chance for every
 // type (`drawCard` in functions/src/cards/rules.ts).
 
@@ -32,3 +33,6 @@ export function cardAt(card: DrawnCard, done: number): DrawnCard {
   const past = beatsOf(card).slice(0, done)
   return { ...card, types: card.types.filter((t) => past.includes(t)), signed: past.includes(SIGNED) ? card.signed : undefined }
 }
+
+// Whether the visitor asked for no movements; cards are then only shown.
+export const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

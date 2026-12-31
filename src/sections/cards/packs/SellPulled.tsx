@@ -63,7 +63,7 @@ export default function SellPulled({ cards: pulled, levels, settings }: {
             <Button disabled={busy} onClick={() => setAsking(null)}>{txt.cancel}</Button>
           </div>
           <div className="basis-full"><PointsAfterSale cards={copies} stacks={stacks} settings={settings} /></div>
-          <div className="basis-full"><SellList keys={cards.map(cardKey)} levels={levels} settings={settings} /></div>
+          <div className="basis-full"><SellList cards={copies} levels={levels} settings={settings} /></div>
         </div>
       )}
     </>

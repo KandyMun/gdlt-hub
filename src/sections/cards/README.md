@@ -53,11 +53,15 @@ The browser only asks and shows the result.
 | change selling what was just pulled, all or only duplicates | `packs/SellPulled.tsx` |
 | change the opening animation | lengths at the top of `packs/PackOpening.tsx`, movements in `packs/opening.css` |
 | change how a card turns into a full one while opening | "Unfolding" in `card.css`, `Leaving` in `CardFace.tsx`; how long it takes: `unfold` in `packs/PackOpening.tsx` |
-| change the strip of signed cards on the home page | `SignedStrip.tsx`, `signedStrip.css`; which ones are in it: `loadSignable` in `data.ts` |
+| change the strip of signed cards on the packs page | `SignedStrip.tsx`, `signedStrip.css`; which ones are in it: `signedOn` in `data.ts` |
+| change how sounds keep together with the movements | `src/shared/sounds/together.ts`; a video with its sound: `keepTogether` in `special/clips.ts` |
 | change the sounds | the files in `src/shared/sounds/effects/` (its README says which is which); when they are played: `play(` in `packs/PackOpening.tsx`, `packs/OpenedCards.tsx` and `data.ts` |
 | change how a turned card gets its types, or their order | `packs/beats.ts`; their labels: `.po-types` in `packs/opening.css` |
-| change the chance under a turned card | `packs/Chance.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
+| change the chance under a turned card | `packs/Chance.tsx`; a signed card has its number instead: `SignedRun` in `Marks.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
 | change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx` |
+| change the effects makers can choose around a drawn special card | `AURAS` in `functions/src/cards/design.ts`, `packs/PullAura.tsx`, `packs/aura.css`, names in `special/text.ts`; the control: `special/AuraField.tsx` |
+| change the effects of the words under a special card in its show | `TITLE_EFFECTS` in `functions/src/cards/design.ts`, `packs/ShowTitle.tsx`, `packs/title.css`, names in `special/text.ts`; the control: `special/TitleField.tsx` |
+| change how a drawing is watched again from a card's window | `packs/Replay.tsx`, `replay` in `packs/PackOpening.tsx` |
 | change the show of a special card | `packs/SpecialShow.tsx` (its length at the top), `packs/show.css`; the maker's own video: `special/ShowField.tsx`, `special/clips.ts` |
 | change how often a pack opens as a roulette (now never) | `packs/roulette.ts` |
 | change how many packs can be opened at once | `OPEN_MAX` in `functions/src/cards/rules.ts`; the field: `packs/OpenMany.tsx` |
@@ -121,10 +125,11 @@ layout of those cards doesn't change. Approved ones are written to `image` and `
 shows its ordinary picture there.
 
 The third kind of work is an autograph (`special/AutographEditor.tsx`): a creator or the
-verifier of a level puts a picture of it on the level's special or full card (with no other
-types) and says how many cards get it. An approved one is kept in `autographs` of
+verifier of a level puts a picture of it on the level's special or full card (whatever other
+types it has) and says how many cards get it. An approved one is kept in `autographs` of
 `cards/{levelId}`, and the next cards of that kind drawn from packs get it, until the number is
-reached. Such a copy has `signed: {id, n}` for good, also after a trade; only its place in the
+reached. A full card then loses its other types (`signedTypes` in `design.ts`), and a signed card is
+worth `SIGNED_TIMES` the value of its rarity (`rules.ts`), each one in full. Such a copy has `signed: {id, n}` for good, also after a trade; only its place in the
 list is on the copy, the picture is on the level. So an approved autograph can't be changed or
 deleted. Staff can stop it, and the cards that have it keep it. Who may sign goes by the
 username, so users can't change their own (`firestore.rules`).

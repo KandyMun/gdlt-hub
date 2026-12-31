@@ -17,7 +17,8 @@ export default function SellPicked({ picked, stacks, levels, settings, onDone }:
 }) {
   const [asking, setAsking] = useState(false)
   const from = stacks.map((s) => ({ ...s, n: picked.filter((p) => p.key === s.key).length })).filter((s) => s.n > 0)
-  const value = from.reduce((sum, s) => sum + s.n * sellValue(settings, s), 0)
+  const ids = new Set(picked.map((p) => p.id))
+  const value = from.reduce((sum, s) => s.copies.filter((c) => ids.has(c.id)).reduce((all, { signed }) => all + sellValue(settings, { ...s, signed }), sum), 0)
   const gone = from.filter((s) => s.n === s.count).length
   return (
     <div className="sticky bottom-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-violet-500/60 bg-neutral-900 shadow-2xl px-4 py-3">
@@ -30,7 +31,7 @@ export default function SellPicked({ picked, stacks, levels, settings, onDone }:
         <SellDialog title={txt.sellPicked} cards={picked} stacks={stacks} levels={levels} settings={settings} onClose={() => setAsking(false)} onSold={onDone}>
           {gone > 0 && <p className="text-amber-400 text-sm mb-3">{txt.pickedGone(gone)}</p>}
           {from.some((s) => s.favorite) && <p className="text-amber-400 text-sm mb-3">{txt.pickedFavorites}</p>}
-          {from.some((s) => s.copies.some((c) => c.signed && picked.some((p) => p.id === c.id))) && <p className="text-amber-400 text-sm mb-3">{txt.pickedSigned}</p>}
+          {from.some((s) => s.copies.some((c) => c.signed && ids.has(c.id))) && <p className="text-amber-400 text-sm mb-3">{txt.pickedSigned}</p>}
           {from.some((s) => isVintage(s, levels.get(s.levelId))) && <p className="text-amber-400 text-sm mb-3">{txt.pickedVintage}</p>}
         </SellDialog>
       )}

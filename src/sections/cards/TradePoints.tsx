@@ -1,5 +1,5 @@
-import { tradePoints, type PointChange } from './rules'
-import { useCardSettings, useOwned, type Trade } from './data'
+import { tradePoints, type CopyRef, type PointChange } from './rules'
+import { plainOf, useCardSettings, useOwned, type Trade } from './data'
 import { changeText, numberText, txt } from './text'
 
 // How the points of both players change in a trade, compared with each other. What counts is
@@ -74,9 +74,10 @@ export function PendingTradePoints({ trade, sent, name, scores }: { trade: Trade
   const from = useOwned(trade.fromUid, keys)
   const to = useOwned(trade.toUid, keys)
   if (!from || !to) return null
-  const gone = trade.give.some((c) => !from.get(c.key)?.includes(c.id)) || trade.want.some((c) => !to.get(c.key)?.includes(c.id))
+  const lacks = (owned: typeof from, cards: CopyRef[]) => cards.some(({ key, id }) => !owned.get(key)?.some((c) => c.id === id))
+  const gone = lacks(from, trade.give) || lacks(to, trade.want)
   if (gone) return <p className="text-amber-400 text-sm mt-4">{txt.tradeGone}</p>
-  const sender = tradePoints(settings, (key) => from.get(key)?.length ?? 0, trade.give, trade.want)
-  const receiver = tradePoints(settings, (key) => to.get(key)?.length ?? 0, trade.want, trade.give)
+  const sender = tradePoints(settings, (key) => plainOf(from.get(key)), trade.give, trade.want)
+  const receiver = tradePoints(settings, (key) => plainOf(to.get(key)), trade.want, trade.give)
   return <TradePoints you={sent ? sender : receiver} them={sent ? receiver : sender} name={name} scores={scores} />
 }

@@ -127,6 +127,7 @@ export const txt = {
   // Autographs
   signed: 'Su autografu',
   signedTitle: (number: string) => `Korta su autografu, ${number}`,
+  signedRun: 'Tiražas:', // …3/10
   signedBy: 'Autografas:', // …the name
   signedStrip: 'Kortos su autografu',
   signedStripLeft: (n: number) => `Liko ${n}`,
@@ -150,6 +151,8 @@ export const txt = {
   skipPacks: 'Praleisti visus',
   hurry: 'Toliau',
   specialShow: 'Speciali korta',
+  replay: 'Ištraukimo animacija',
+  replayAgain: 'Rodyti dar kartą',
   skipShow: 'Praleisti',
   turnFirst: 'Atversti kortą',
   turnHint: 'Paspausk kortą, kad ją atverstum.',
@@ -160,6 +163,7 @@ export const txt = {
   isNew: 'Nauja',
   rarest: 'Rečiausia',
   spread: 'Išdėstyti krūvelę',
+  pileMore: (n: number) => `${n} daugiau`,
   seeAll: (n: number) => `Peržiūrėti visas ${cardsAcc(n)}`,
   recent: 'Paskutinės ištrauktos kortos',
   recentNone: 'Dar neatidarei nė vieno pakelio.',
@@ -303,6 +307,7 @@ export const txt = {
   saved: 'Išsaugota.',
   confirm: 'Patvirtinti',
   image: 'Paprastos kortos nuotrauka',
+  cardSize: 'Kortos dydis: 660×924 px', // CARD_W and CARD_H in functions/src/cards/design.ts
   imageHint: 'Gulsčia, 1320×740 arba 16:9. Jei neįkelta, naudojama lygio nuotrauka iš LTCL.',
   imageFull: 'Pilnos kortos nuotrauka',
   imageFullHint: 'Stačia, 1320×1848 (5:7). Jei neįkelta, naudojama paprastos kortos nuotrauka.',
