@@ -1,3 +1,70 @@
+/* Small screens with the video of a special card (ShowField.tsx). They have the proportions of
+   show.css on a screen of 1920×1080 and on a phone. */
+.sf {
+  position: relative;
+  container-type: size;
+  overflow: hidden;
+  border: 1px solid #404040;
+  border-radius: 0.5rem;
+  background: #000;
+}
+.sf > img,
+.sf > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sf-card {
+  --card: calc(var(--size) * 35.5cqh);
+  --title: 47cqh;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--y);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2cqh;
+  padding: 2cqh 1.5cqh;
+  translate: 0 calc(-1 * var(--y));
+  pointer-events: none;
+}
+.sf-card > * {
+  position: relative;
+  left: var(--x);
+  translate: calc(-1 * var(--x));
+}
+.sf-card[data-tall] {
+  --card: calc(var(--size) * 72cqw);
+  --title: 84cqw;
+}
+.sf:has(video):not([data-out]) > .sf-card {
+  opacity: 0.35;
+}
+.sf-card[data-moves] > * {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.sf-card[data-moves] > :active {
+  cursor: grabbing;
+}
+.sf-card > i {
+  width: var(--card);
+  aspect-ratio: 5 / 7;
+  border: 2px solid #c4a5ff;
+  border-radius: 5% / 3.6%;
+  background: #7c3aedcc;
+  box-shadow: 0 0 0 1px #000a;
+}
+.sf-card > b {
+  width: var(--title);
+  height: 7cqh;
+  border-radius: 99px;
+  background: #fffc;
+  box-shadow: 0 0 0 1px #000a;
+}
+
 /* Special cards. Where things stand and what they look like is up to each design
    (SpecialFace.tsx); sizes are in card pixels, as in card.css. */
 .sp {

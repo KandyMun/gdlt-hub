@@ -205,17 +205,33 @@ export interface Clip {
   x: number // which part stays in sight when it is cut, percent from the left…
   y: number // …and from the top
 }
+// Where the card comes out: 0 is at the left or upper edge of the screen, 100 at the other one,
+// so it is always seen whole.
+export interface Place {
+  x: number
+  y: number
+  size: number // percent of the usual
+}
 export interface Show {
   wide: Clip | null
   tall: Clip | null
+  places: { wide: Place; tall: Place } // on a lying and on a standing screen, whichever clip it shows
   at: number // the second at which the card comes out
   heard: boolean // the video's own sound in place of the card's, where the video has any
   volume: number // of it, 1 is as loud as the file
 }
 export const SHOW_SECONDS = 15 // a longer one is cut there
-const CLIP = { name: text('', 60), gif: num(0, 0, SHOW_SECONDS), sound: yes(true), x: num(50, 0, 100), y: num(50, 0, 100) }
+export const CARD_SIZES = [50, 120] as const // a bigger one wouldn't fit together with its title
+const CLIP = {
+  name: text('', 60), gif: num(0, 0, SHOW_SECONDS), sound: yes(true), x: num(50, 0, 100), y: num(50, 0, 100),
+}
+const PLACE = { x: num(50, 0, 100), y: num(50, 0, 100), size: num(100, ...CARD_SIZES) }
 const SHOW = { at: num(0, 0, SHOW_SECONDS), heard: yes(false), volume: num(1, 0, SOUND_LOUDEST) }
 
+export function readPlaces(raw?: unknown): Show['places'] {
+  const place = (id: 'wide' | 'tall') => read(PLACE, isObject(raw) && isObject(raw[id]) ? raw[id] : {}) as unknown as Place
+  return { wide: place('wide'), tall: place('tall') }
+}
 function readClip(raw: unknown, allowed: (address: string) => boolean): Clip | null | undefined {
   if (raw === undefined || raw === null) return null
   if (!isObject(raw) || typeof raw.src !== 'string' || raw.src.length > 1000 || !allowed(raw.src)) return undefined
@@ -227,7 +243,7 @@ export function readShow(raw: unknown, allowed: (address: string) => boolean = (
   if (!isObject(raw)) return undefined
   const [wide, tall] = [readClip(raw.wide, allowed), readClip(raw.tall, allowed)]
   if (wide === undefined || tall === undefined) return undefined
-  return wide || tall ? { wide, tall, ...read(SHOW, raw) } as Show : null
+  return wide || tall ? { wide, tall, places: readPlaces(raw.places), ...read(SHOW, raw) } as Show : null
 }
 
 export interface Design {

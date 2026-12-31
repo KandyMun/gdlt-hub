@@ -5,7 +5,7 @@ import SpecialShow from '../packs/SpecialShow'
 import { Button } from '../ui'
 import { CLIP_FILES, clipFor, filmHasSound, hasSound, uploadClip } from './clips'
 import { Num } from './controls'
-import { SHOW_SECONDS, SOUND_LOUDEST, SOUND_SECONDS, type Clip, type Design, type Show } from './design'
+import { CARD_SIZES, readPlaces, SHOW_SECONDS, SOUND_LOUDEST, SOUND_SECONDS, type Clip, type Design, type Place, type Show } from './design'
 import { wtxt } from './text'
 import Upload from './Upload'
 
@@ -13,33 +13,82 @@ const SCREENS = [
   { id: 'wide', tall: false, shape: '16 / 9', cls: 'flex-[3.2]' },
   { id: 'tall', tall: true, shape: '9 / 19.5', cls: 'flex-1' },
 ] as const
+type Version = 'wide' | 'tall'
+const LAST = 0.05 // seconds before the end of a video that still have a picture
 
-const frameCls = 'w-full rounded-lg border border-neutral-700 bg-black object-cover'
-
-// What a computer and a phone show of it.
-export function ShowFrames({ show, onSeconds }: { show: Show; onSeconds?: (clip: Clip, seconds: number) => void }) {
+// What a computer and a phone show of it, and where the card comes out. With `onPlace` the card
+// can be dragged, in each screen by itself. The card is faint until its second
+// comes, and when that is changed the videos stop at it for a moment.
+export function ShowFrames({ show, onSeconds, onPlace }: {
+  show: Show
+  onSeconds?: (clip: Clip, seconds: number) => void
+  onPlace?: (id: Version, place: Partial<Place>) => void
+}) {
+  const { at } = show
+  const screens = useRef<HTMLDivElement>(null)
+  const before = useRef(at)
+  useEffect(() => {
+    if (before.current === at) return
+    before.current = at
+    const films = [...screens.current?.querySelectorAll('video') ?? []].filter((film) => film.duration > 0)
+    for (const film of films) {
+      film.pause()
+      film.currentTime = Math.min(at, film.duration - LAST)
+    }
+    const timer = setTimeout(() => films.forEach((film) => { film.play().catch(() => {}) }), 1500)
+    return () => clearTimeout(timer)
+  }, [at])
   return (
-    <div className="flex items-end gap-3 max-w-md">
+    <div ref={screens} className="flex items-end gap-3 max-w-md">
       {SCREENS.map(({ id, tall, shape, cls }) => {
         const clip = clipFor(show, tall)
+        const style = clip ? { objectPosition: `${clip.x}% ${clip.y}%` } : undefined
         return (
           <figure key={id} className={`${cls} min-w-0`}>
-            {clip && (clip.gif ? (
-              <img
-                key={clip.src} src={clip.src} alt=""
-                className={frameCls} style={{ aspectRatio: shape, objectPosition: `${clip.x}% ${clip.y}%` }}
-              />
-            ) : (
-              <video
-                key={clip.src} src={clip.src} autoPlay loop muted playsInline
-                onLoadedMetadata={(e) => onSeconds?.(clip, Math.min(SHOW_SECONDS, e.currentTarget.duration))}
-                className={frameCls} style={{ aspectRatio: shape, objectPosition: `${clip.x}% ${clip.y}%` }}
-              />
-            ))}
+            {clip && (
+              <div className="sf" style={{ aspectRatio: shape }}>
+                {clip.gif ? <img key={clip.src} src={clip.src} alt="" style={style} /> : (
+                  <video
+                    key={clip.src} src={clip.src} autoPlay loop muted playsInline style={style}
+                    onLoadedMetadata={(e) => onSeconds?.(clip, Math.min(SHOW_SECONDS, e.currentTarget.duration))}
+                    onTimeUpdate={({ currentTarget: film }) => film.parentElement?.toggleAttribute('data-out', film.currentTime >= Math.min(at, film.duration - LAST) - 0.01)}
+                  />
+                )}
+                <PlacedCard place={show.places[id]} tall={tall} onMove={onPlace && ((place) => onPlace(id, place))} />
+              </div>
+            )}
             <figcaption className="text-neutral-400 text-xs mt-1 text-center">{wtxt.showScreens[id]}</figcaption>
           </figure>
         )
       })}
+    </div>
+  )
+}
+
+// The card with its title in a small screen.
+function PlacedCard({ place, tall, onMove }: { place: Place; tall: boolean; onMove?: (place: Partial<Place>) => void }) {
+  const from = useRef<{ left: number; top: number; place: Place } | null>(null)
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = from.current
+    const screen = e.currentTarget.parentElement
+    const card = e.currentTarget.firstElementChild
+    if (!start || !screen || !card) return
+    // 100 is as far as there is room for it.
+    const part = (first: number, moved: number, room: number) => (room < 1 ? first : Math.round(Math.min(100, Math.max(0, first + (moved / room) * 100))))
+    onMove?.({
+      x: part(start.place.x, e.clientX - start.left, screen.clientWidth - card.clientWidth),
+      y: part(start.place.y, e.clientY - start.top, screen.clientHeight - e.currentTarget.offsetHeight),
+    })
+  }
+  return (
+    <div
+      className="sf-card" data-tall={tall ? '' : undefined} data-moves={onMove ? '' : undefined}
+      style={{ '--x': `${place.x}%`, '--y': `${place.y}%`, '--size': place.size / 100 } as React.CSSProperties}
+      onPointerDown={onMove && ((e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = { left: e.clientX, top: e.clientY, place } })}
+      onPointerMove={onMove && drag}
+      onPointerUp={() => { from.current = null }} onPointerCancel={() => { from.current = null }}
+    >
+      <i /><b />
     </div>
   )
 }
@@ -93,17 +142,45 @@ export function ShowSound({ show, onChange }: { show: Show; onChange: (set: Part
 export default function ShowField({ show, track, onChange }: { show: Show | null; track: boolean; onChange: (to: (show: Show | null) => Show | null, mark: string) => void }) {
   const [lengths, setLengths] = useState<Record<string, number>>({}) // by the address of the file
   const seconds = Math.max(0, ...[show?.wide, show?.tall].map((clip) => (clip && (clip.gif || lengths[clip.src])) || 0)) || SHOW_SECONDS
-  const set = (id: 'wide' | 'tall', clip: Clip | null, at?: number) => onChange((now) => {
+  const set = (id: Version, clip: Clip | null, at?: number) => onChange((now) => {
     // The first video with a sound is heard at once, unless the card has a track already.
     const heard = now && filmHasSound(now) ? now.heard : hasSound(clip) && !track
-    const next: Show = { wide: null, tall: null, at: at ?? 0, volume: 1, ...now, heard, [id]: clip }
+    const next: Show = { wide: null, tall: null, places: readPlaces(), at: at ?? 0, volume: 1, ...now, heard, [id]: clip }
     return next.wide || next.tall ? next : null
   }, '')
+  const change = (id: Version, to: Partial<Clip>, mark: string) => onChange((now) => {
+    const clip = now?.[id]
+    return clip ? { ...now, [id]: { ...clip, ...to } } : now
+  }, `show ${id} ${mark}`)
+  const put = (id: Version, to: Partial<Place>, mark: string) => onChange((now) => (
+    now && { ...now, places: { ...now.places, [id]: { ...now.places[id], ...to } } }
+  ), `show place ${id} ${mark}`)
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-white font-semibold text-sm">{wtxt.film}</h2>
       <p className="text-neutral-400 text-xs">{wtxt.showHint}</p>
-      {show && <ShowFrames show={show} onSeconds={({ src }, s) => setLengths((all) => ({ ...all, [src]: s }))} />}
+      {show && (
+        <>
+          <ShowFrames
+            show={show} onSeconds={({ src }, s) => setLengths((all) => ({ ...all, [src]: s }))}
+            onPlace={(id, place) => put(id, place, 'dragged')}
+          />
+          <p className="text-neutral-400 text-xs">{wtxt.showPlaceHint}</p>
+          {SCREENS.map(({ id }) => (
+            <div key={id} role="group" aria-label={wtxt.showPlaces[id]} className="flex flex-col gap-2">
+              <h3 className="text-neutral-200 text-sm">{wtxt.showPlaces[id]}</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {(['x', 'y'] as const).map((axis) => (
+                  <Num key={axis} label={wtxt.showPlace[axis]} value={show.places[id][axis]} min={0} max={100} slider onChange={(v) => put(id, { [axis]: v }, axis)} />
+                ))}
+                <Num label={wtxt.showPlace.size} value={show.places[id].size} min={CARD_SIZES[0]} max={CARD_SIZES[1]} slider onChange={(size) => put(id, { size }, 'size')} />
+              </div>
+            </div>
+          ))}
+          <Num label={wtxt.showAt} value={Math.min(show.at, seconds)} min={0} max={Math.round(seconds * 10) / 10} step={0.1} slider onChange={(at) => onChange((now) => now && { ...now, at }, 'show at')} />
+          <p className="text-neutral-400 text-xs">{wtxt.showAtHint}</p>
+        </>
+      )}
       {SCREENS.map(({ id }) => {
         const clip = show?.[id]
         return (
@@ -119,14 +196,13 @@ export default function ShowField({ show, track, onChange }: { show: Show | null
               <div className="grid grid-cols-2 gap-3">
                 {(['x', 'y'] as const).map((axis) => (
                   <Num key={axis} label={wtxt.showKeep[axis]} value={clip[axis]} min={0} max={100} slider
-                    onChange={(v) => onChange((now) => now && { ...now, [id]: { ...clip, [axis]: v } }, `show ${id} ${axis}`)} />
+                    onChange={(v) => change(id, { [axis]: v }, axis)} />
                 ))}
               </div>
             )}
           </div>
         )
       })}
-      {show && <Num label={wtxt.showAt} value={Math.min(show.at, seconds)} min={0} max={Math.round(seconds * 10) / 10} step={0.1} slider onChange={(at) => onChange((now) => now && { ...now, at }, 'show at')} />}
     </div>
   )
 }

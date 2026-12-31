@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { RARITIES } from '../rules'
 import { imagesOf, type CardLevel, type DrawnCard } from '../data'
 import { clipFor, openClip, screenIsTall, soundOfClip, type Film } from '../special/clips'
-import { SHOW_SECONDS, type Design, type Sound } from '../special/design'
+import { SHOW_SECONDS, type Design, type Place, type Sound } from '../special/design'
 import { loadSpecial } from '../special/designs'
 import { txt } from '../text'
 import { Button } from '../ui'
@@ -22,7 +22,7 @@ const WAIT = 4 // for a video that isn't loaded yet; then the usual show is play
 
 type Shown = Pick<DrawnCard, 'levelId' | 'rarity' | 'types' | 'id'>
 // `at`: the second at which the card comes out of its maker's video, if that is what plays
-type Playing = { seconds: number; at?: number; sound?: Sound | null }
+type Playing = { seconds: number; at?: number; sound?: Sound | null; place?: Place }
 
 // A special card's entrance over the whole screen: its maker's video, out of which the card
 // comes, or the usual show. The movements are in show.css.
@@ -47,14 +47,15 @@ export default function SpecialShow({ card, level, design, chance, onStart, onEn
     async function begin(): Promise<Playing> {
       const { design, level } = calls.current
       const { show } = design ?? await loadSpecial(level).catch(() => null) ?? {}
-      const clip = show && clipFor(show, screenIsTall())
+      const tall = screenIsTall()
+      const clip = show && clipFor(show, tall)
       if (!clip || !wanted || !film.current) return { seconds: USUAL_SECONDS }
       own = openClip(show, clip)
       const all = await own.start(film.current, WAIT)
       if (all === null) return { seconds: USUAL_SECONDS }
       const long = Math.min(SHOW_SECONDS, all)
       const at = Math.min(show.at, long)
-      return { seconds: Math.max(long, at + APPEARS + CARD_SECONDS + FADE), at, sound: await soundOfClip(show, clip) }
+      return { seconds: Math.max(long, at + APPEARS + CARD_SECONDS + FADE), at, place: show.places[tall ? 'tall' : 'wide'], sound: await soundOfClip(show, clip) }
     }
     begin().then((now) => {
       if (!wanted) return
@@ -77,24 +78,27 @@ export default function SpecialShow({ card, level, design, chance, onStart, onEn
   }, [seconds])
 
   const own = playing?.at !== undefined
+  const { x = 50, y = 50, size = 100 } = playing?.place ?? {}
   return createPortal(
     <div
       className={`show ${own ? 'show-own' : playing ? 'show-usual' : 'show-waiting'}`} onClick={onClick} onAnimationEnd={(e) => { if (e.animationName === 'show-out') onEnd() }} role="status" aria-label={`${txt.specialShow}: ${level.name}`}
-      style={{ '--show': `${MOVES}s`, '--end': `${seconds ?? 0}s`, '--fade': `${FADE}s`, '--at': `${playing?.at ?? 0}s`, '--rarity': RARITIES.find((r) => r.id === card.rarity)?.color } as React.CSSProperties}
+      style={{ '--show': `${MOVES}s`, '--end': `${seconds ?? 0}s`, '--fade': `${FADE}s`, '--at': `${playing?.at ?? 0}s`, '--x': `${x}%`, '--y': `${y}%`, '--size': size / 100, '--rarity': RARITIES.find((r) => r.id === card.rarity)?.color } as React.CSSProperties}
     >
       <div ref={film} className="show-film" />
       {playing && !own && <Lights level={level} />}
-      <div className="show-cards">
-        {!own && <div className="show-plain"><CardView card={{ ...card, types: [] }} level={level} still /></div>}
-        {playing && <div className="show-special"><CardView card={card} copyId={card.id} level={level} design={design} playing /></div>}
-      </div>
-      {playing && (
-        <div className="show-title">
-          <b>{txt.specialShow}</b>
-          <span>{level.name}</span>
-          {chance > 0 && <small>{txt.chance(oneIn(chance), percent(chance))}</small>}
+      <div className="show-place">
+        <div className="show-cards">
+          {!own && <div className="show-plain"><CardView card={{ ...card, types: [] }} level={level} still /></div>}
+          {playing && <div className="show-special"><CardView card={card} copyId={card.id} level={level} design={design} playing /></div>}
         </div>
-      )}
+        {playing && (
+          <div className="show-title">
+            <b>{txt.specialShow}</b>
+            <span>{level.name}</span>
+            {chance > 0 && <small>{txt.chance(oneIn(chance), percent(chance))}</small>}
+          </div>
+        )}
+      </div>
       {playing && !own && <div className="show-flash" />}
       <div className="show-skip" onClick={(e) => e.stopPropagation()}><Button onClick={onSkip}>{txt.skipShow}</Button></div>
     </div>,

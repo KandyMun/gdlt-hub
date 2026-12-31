@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.8.3.1] - 2026-12-31
+
+### Pridėta
+- „Dirbtuvėse“ specialios kortos animacijai su savo video ar GIF galima nustatyti, kurioje ekrano vietoje pasirodo korta ir kokio ji dydžio, atskirai kompiuteriui ir telefonui.
+
+### Pakeista
+- „Dirbtuvėse“ lengviau parinkti, kurią video sekundę pasirodo korta: nustatymas perkeltas po peržiūra, o keičiant laiką video sustoja ties pasirinkta akimirka.
+
 ## [v0.8.3.0.1] - 2026-12-31
 
 ### Pakeista

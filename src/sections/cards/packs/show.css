@@ -17,8 +17,12 @@
 .show-own {
   animation: show-in 0.25s both, show-out var(--fade) calc(var(--end) - var(--fade)) forwards;
 }
-.show > * {
+.show > *,
+.show-place > * {
   grid-area: 1 / 1;
+}
+.show-place {
+  display: contents;
 }
 .show-level {
   width: 100%;
@@ -126,7 +130,37 @@
   padding: 1rem;
 }
 
-/* Its maker's own video. The card comes out at --at. */
+/* Its maker's own video. The card comes out at --at, where the maker wants it: --x and --y are
+   parts of the room that is left around it, so it is always on the screen. The title under it is
+   wider or narrower and goes by its own room, so on a phone the card still reaches the edge. */
+.show-own {
+  --w: min(calc(var(--size) * min(24rem, 72vw, 47vh)), 90vw, 56vh);
+}
+.show-own > .show-place {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--y);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2vh;
+  padding: 2vh 1rem;
+  translate: 0 calc(-1 * var(--y));
+}
+.show-own > .show-place > * {
+  position: relative;
+  left: var(--x);
+  translate: calc(-1 * var(--x));
+}
+.show-own .show-cards {
+  margin: 0;
+}
+.show-own .show-title {
+  align-self: auto;
+  max-width: 100%;
+  padding: 0;
+}
 .show-film {
   width: 100%;
   height: 100%;
