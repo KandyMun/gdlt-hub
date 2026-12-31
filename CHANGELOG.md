@@ -1,6 +1,6 @@
 # Changelog
 
-## [v0.8.3.4] - 2026-12-31
+## [v0.8.3.3] - 2026-12-31
 
 ### Pridėta
 - Paspaudus kortą pakelių puslapio juostoje „Kortos su autografu“, parodoma, kas ir kada tokias kortas ištraukė.
