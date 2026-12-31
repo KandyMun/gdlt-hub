@@ -220,7 +220,8 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
           </div>
           {error && <p className="text-red-400">{error}</p>}
 
-          {ownerUid && stack && copy && (
+          {ownerUid && stack?.favorite && <p className="w-full border-t border-neutral-700 pt-4 text-neutral-400">{txt.favoriteKept}</p>}
+          {ownerUid && stack && copy && !stack.favorite && (
             <PartWith
               key={copy.id} stack={stack} shown={copy.id} picked={copy.id === copyId}
               title={txt.sell} confirm={txt.sellConfirm} yes={txt.yes}

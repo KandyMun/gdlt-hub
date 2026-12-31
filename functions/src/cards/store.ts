@@ -153,6 +153,10 @@ export class Collection {
     return this.stacks.get(key)?.copies.filter((c) => !c.signed).length ?? 0
   }
 
+  isFavorite(key: string): boolean {
+    return this.stacks.get(key)?.favorite ?? false
+  }
+
   copiesOfLevel(levelId: number): number {
     return this.levels[levelId] ?? 0
   }

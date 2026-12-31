@@ -33,6 +33,10 @@ function notification(userId: string, type: string, byName: string) {
   }
 }
 
+// Named after the trade, so that cancelling takes it back. Otherwise offering and cancelling
+// over and over would fill someone's notifications.
+const offerNotification = (tradeId: string) => db.collection('notifications').doc(`trade-${tradeId}`)
+
 /**
  * Offer a trade of chosen copies. Either side may be empty, which makes it a gift or a request.
  * Offered cards are not locked: both sides are checked again on acceptance.
@@ -70,7 +74,7 @@ export const createCardTrade = onCall({ region: CARDS_REGION }, async (request) 
       give: mine.describe(give), want: theirs.describe(want), status: 'pending', createdAt: now, resolvedAt: null,
     }
     tx.set(trades.doc(id), trade)
-    tx.set(db.collection('notifications').doc(), notification(toUid, 'card-trade-offer', caller.username))
+    tx.set(offerNotification(id), notification(toUid, 'card-trade-offer', caller.username))
   })
   return { id }
 })
@@ -119,7 +123,9 @@ export const answerCardTrade = onCall({ region: CARDS_REGION }, async (request) 
 
     const status = answer === 'accept' ? 'accepted' : answer === 'decline' ? 'declined' : 'cancelled'
     tx.update(ref, { status, resolvedAt: now, ...(points && { points }) })
-    if (answer !== 'cancel') {
+    if (answer === 'cancel') {
+      tx.delete(offerNotification(id))
+    } else {
       tx.set(db.collection('notifications').doc(),
         notification(trade.fromUid, `card-trade-${status}`, caller.username))
     }

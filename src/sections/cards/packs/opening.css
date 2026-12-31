@@ -284,7 +284,7 @@
 }
 
 /* Sold right after the opening (SellPulled.tsx). */
-.po-all:has([data-sold='all']) .po-row,
+.po-all:has([data-sold='all']) .po-item:not([data-kept]),
 .po-all:has([data-sold='extra']) .po-item[data-extra] {
   opacity: 0.3;
   transition: opacity 0.4s;

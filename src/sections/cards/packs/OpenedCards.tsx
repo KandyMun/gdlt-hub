@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useAuth } from '../../../shared/AuthContext'
 import { play } from '../../../shared/sounds/sounds'
 import { startTogether } from '../../../shared/sounds/together'
-import { RARITIES, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
-import { isExtra, typeNames, type CardLevel, type DrawnCard } from '../data'
+import { RARITIES, cardKey, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
+import { isExtra, typeNames, useStacks, type CardLevel, type DrawnCard } from '../data'
 import { cardsN, txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
@@ -61,6 +62,10 @@ export default function OpenedCards({ cards, pool, settings, many }: {
   settings: CardSettings
   many: boolean
 }) {
+  // What SellPulled leaves unsold stays bright afterwards.
+  const { stacks } = useStacks(useAuth().user?.uid)
+  const favorites = new Set(stacks.filter((s) => s.favorite).map((s) => s.key))
+  const kept = ({ card }: Opened) => !!card.signed || favorites.has(cardKey(card))
   const [spread, setSpread] = useState<string[]>([]) // rarities whose pile was laid out
   // Signed ones have no chance to compare, so the rarest is one of the others.
   const signed = cards.length < 2 ? [] : cards.filter((c) => c.card.signed)
@@ -114,7 +119,8 @@ export default function OpenedCards({ cards, pool, settings, many }: {
             key={card.id}
             className="po-item"
             data-best={best.includes(tile[0]) ? '' : undefined}
-            data-extra={isExtra(card) ? '' : undefined}
+            data-extra={isExtra(card) && !kept(tile[0]) ? '' : undefined}
+            data-kept={tile.some(kept) ? '' : undefined}
             style={{ '--i': i % PAGE, '--rarity': colour } as React.CSSProperties}
           >
             {best.includes(tile[0]) && <span className="po-label">{isRarest ? txt.rarest : txt.signed}</span>}

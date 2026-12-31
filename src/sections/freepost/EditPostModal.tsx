@@ -59,12 +59,14 @@ export default function EditPostModal({ post, onClose }: Props) {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
             required
             className="bg-neutral-800 text-white rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-violet-500"
           />
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            maxLength={5000}
             rows={3}
             className="bg-neutral-800 text-white rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-violet-500 resize-none"
           />

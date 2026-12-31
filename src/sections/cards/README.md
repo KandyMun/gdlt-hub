@@ -104,7 +104,8 @@ in the old region with `firebase functions:delete <names> --region <old region>`
 Every copy has its own ID (`7K3F-9QXM-2B8D`), made when it is drawn and kept when
 it is traded. The copies of one card (same level, rarity and types) are listed in
 one document, `cardPlayers/{uid}/stacks/{key}`, so opening a collection stays
-cheap. Selling and trading always name the exact copies.
+cheap. Selling and trading always name the exact copies. A stack marked as a favorite
+can't be sold at all until the star is taken off; `sellCards` checks that too.
 
 Show a card anywhere with `<CardView card={…} level={…} />`. It scales to the
 width it gets and turns towards the pointer by itself.

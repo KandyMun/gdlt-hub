@@ -147,6 +147,7 @@ export default function NewPostModal({ onClose, onPosted }: Props) {
             placeholder={t.new_post_title_placeholder}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
             required
             className="bg-neutral-800 text-white rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500"
           />
@@ -154,6 +155,7 @@ export default function NewPostModal({ onClose, onPosted }: Props) {
             placeholder={t.new_post_desc_placeholder}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            maxLength={5000}
             rows={3}
             className="bg-neutral-800 text-white rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-500 resize-none"
           />

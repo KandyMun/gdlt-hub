@@ -30,7 +30,6 @@ export default function SellPicked({ picked, stacks, levels, settings, onDone }:
       {asking && (
         <SellDialog title={txt.sellPicked} cards={picked} stacks={stacks} levels={levels} settings={settings} onClose={() => setAsking(false)} onSold={onDone}>
           {gone > 0 && <p className="text-amber-400 text-sm mb-3">{txt.pickedGone(gone)}</p>}
-          {from.some((s) => s.favorite) && <p className="text-amber-400 text-sm mb-3">{txt.pickedFavorites}</p>}
           {from.some((s) => s.copies.some((c) => c.signed && ids.has(c.id))) && <p className="text-amber-400 text-sm mb-3">{txt.pickedSigned}</p>}
           {from.some((s) => isVintage(s, levels.get(s.levelId))) && <p className="text-amber-400 text-sm mb-3">{txt.pickedVintage}</p>}
         </SellDialog>

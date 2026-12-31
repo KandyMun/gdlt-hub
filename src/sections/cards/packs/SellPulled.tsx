@@ -8,8 +8,8 @@ import { Button } from '../ui'
 import PointsAfterSale from '../PointsAfterSale'
 import SellList from '../SellList'
 
-// Sells everything that was just pulled but signed cards, or only the duplicates, after asking
-// once more. It stands among the buttons at the end of an opening; the question and the result
+// Sells everything that was just pulled but signed cards and favorites, or only the duplicates,
+// after asking once more. It stands among the buttons at the end of an opening; the question and the result
 // get a row of their own above them. Once sold, the cards fade (`data-sold` in opening.css).
 export default function SellPulled({ cards: pulled, levels, settings }: {
   cards: DrawnCard[]
@@ -24,7 +24,9 @@ export default function SellPulled({ cards: pulled, levels, settings }: {
   const [sold, setSold] = useState<'all' | 'extra' | null>(null)
   const [error, setError] = useState('')
   const [gained, setGained] = useState(0)
-  const all = pulled.filter((c) => !c.signed && !(sold === 'extra' && isExtra(c)))
+  const favorites = new Set(stacks.filter((s) => s.favorite).map((s) => s.key))
+  const kept = pulled.filter((c) => favorites.has(cardKey(c)))
+  const all = pulled.filter((c) => !c.signed && !kept.includes(c) && !(sold === 'extra' && isExtra(c)))
   const extra = all.filter(isExtra)
   const worth = (list: DrawnCard[]) => list.reduce((sum, c) => sum + sellValue(settings, c), 0)
   const cards = asking === 'extra' ? extra : all
@@ -57,7 +59,7 @@ export default function SellPulled({ cards: pulled, levels, settings }: {
         </>
       ) : (
         <div className={`${row} text-neutral-200 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pb-1`}>
-          <p>{asking === 'extra' ? txt.sellPulledExtra(cards.length) : txt.sellPulledConfirm(cards.length)} <Money n={worth(cards)} />?{asking === 'extra' && ` ${txt.sellPulledKept}`}{fresh > 0 && ` ${txt.sellPulledNew(fresh)}`}{pulled.some((c) => c.signed) && ` ${txt.sellPulledSigned}`}</p>
+          <p>{asking === 'extra' ? txt.sellPulledExtra(cards.length) : txt.sellPulledConfirm(cards.length)} <Money n={worth(cards)} />?{asking === 'extra' && ` ${txt.sellPulledKept}`}{fresh > 0 && ` ${txt.sellPulledNew(fresh)}`}{pulled.some((c) => c.signed) && ` ${txt.sellPulledSigned}`}{kept.length > 0 && ` ${txt.sellPulledFavorite}`}</p>
           <div className="flex gap-2">
             <Button look="bad" disabled={busy} onClick={sell}>{busy ? txt.selling : txt.yes}</Button>
             <Button disabled={busy} onClick={() => setAsking(null)}>{txt.cancel}</Button>

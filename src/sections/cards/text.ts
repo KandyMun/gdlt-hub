@@ -80,11 +80,10 @@ export const txt = {
   sellDuplicates: 'Parduoti dublikatus',
   sellManyConfirm: (n: number) => `Parduoti ${cardsAcc(n)} už`, // …the amount and a question mark
   pickToSell: 'Pasirinkti kortas pardavimui',
-  pickHint: 'Paspausk kortas, kurias nori parduoti.',
+  pickHint: 'Paspausk kortas, kurias nori parduoti. Pažymėtų žvaigždute čia nėra, nes jos neparduodamos.',
   picked: (n: number) => `Pasirinkta: ${cardsN(n)}`,
   sellPicked: 'Parduoti pasirinktas',
   pickedGone: (n: number) => `Kolekcijoje nebeliks ${plural(n, 'kortos', 'kortų', 'kortų')}, nes parduodamos visos turimos kopijos.`,
-  pickedFavorites: 'Tarp pasirinktų yra žvaigždute pažymėtų kortų.',
   pickedVintage: 'Tarp pasirinktų yra vintažinių kortų. Jų su tokiu retumu iš pakelių nebeištrauksi.',
   pickedSigned: 'Tarp pasirinktų yra kortų su autografu. Jų skaičius ribotas ir pardavus jos dingsta visam laikui.',
   sellDuplicatesNotes: [
@@ -107,6 +106,7 @@ export const txt = {
   favorite: 'Pažymėti mėgstamiausia',
   unfavorite: 'Mėgstamiausia',
   sell: 'Parduoti',
+  favoriteKept: 'Žvaigždute pažymėta korta ir jos dublikatai neparduodami. Kad galėtum parduoti, nuimk žvaigždutę.',
   sellThis: 'Šią kopiją',
   sellNewest: 'Naujausią kopiją',
   sellOthers: (n: number) => `Kitas kopijas (${n})`,
@@ -183,6 +183,7 @@ export const txt = {
   sellPulledExtra: (n: number) => `Tikrai parduoti ${plural(n, 'dublikatą', 'dublikatus', 'dublikatų')} už`, // …the amount and a question mark
   sellPulledKept: 'Naujos kortos ir anksčiau turėtos kopijos liks tau.',
   sellPulledSigned: 'Kortos su autografu liks tau.',
+  sellPulledFavorite: 'Žvaigždute pažymėtų kortų kopijos liks tau.',
   selling: 'Parduodama…',
   soldFor: 'Parduota už', // …the amount
   notEnough: 'Šiam pakeliui dar trūksta urvų.',
@@ -374,6 +375,7 @@ const errors: Record<string, string> = {
   frozen: 'Svetainė šiuo metu užšaldyta.',
   'not-enough-currency': 'Nepakanka urvų.',
   'not-enough-cards': 'Šių kortų nebeturi pakankamai.',
+  favorite: 'Žvaigždute pažymėtos kortos neparduodamos. Pirma nuimk žvaigždutę.',
   'no-cards': 'Kol kas nėra kortų, kurios galėtų iškristi.',
   'trade-self': 'Su savimi mainytis negalima.',
   'trade-empty': 'Pridėk bent vieną kortą.',

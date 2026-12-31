@@ -21,6 +21,32 @@ service cloud.firestore {
     // Super-admin or the `administrator` role = full site admin.
     function isAdmin() { return isSuper() || hasRole('administrator'); }
 
+    // Signed in and allowed to write: not banned, and the site isn't frozen. A ban has to be
+    // checked here, because a banned member's old sign-in keeps working. Admins may always write.
+    function siteFrozen() {
+      let path = /databases/$(database)/documents/config/site;
+      return exists(path) && get(path).data.get('frozen', false) == true;
+    }
+    function myProfile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isActive() {
+      return isSuper() || (isSignedIn() && myProfile().get('banned', false) != true
+                           && (hasRole('administrator') || !siteFrozen()));
+    }
+
+    // The site is not the only thing that can write here: anyone signed in can send whatever
+    // they like straight to the database. So names, sizes and addresses are checked below.
+    function isText(value, most) { return value is string && value.size() <= most; }
+    function isLink(value) { return isText(value, 1000) && value.matches('https?://[^ ]+'); }
+    // The time a page writes down, within a day of the real one (clocks of devices differ).
+    function isNow(value) {
+      return value is number && value > request.time.toMillis() - 86400000 && value < request.time.toMillis() + 86400000;
+    }
+    // A file in this site's storage (the second address is the local emulator's).
+    function isUpload(value) {
+      return isText(value, 2000)
+             && value.matches('(https://firebasestorage[.]googleapis[.]com|http://(127[.]0[.]0[.]1|localhost):9199)/.*');
+    }
+
     // Only these keys differ between the incoming and stored doc.
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
@@ -49,26 +75,48 @@ service cloud.firestore {
       return changedOnly(['commentCount']) && (step == 1 || step == -1);
     }
 
+    function validPostTexts() {
+      return isText(request.resource.data.title, 200) && isText(request.resource.data.get('description', ''), 5000);
+    }
+    function validNewPost() {
+      let post = request.resource.data;
+      return post.keys().hasOnly(['title', 'description', 'imageUrl', 'storagePath', 'isVideo', 'commentCount',
+                                  'likeCount', 'authorId', 'authorUsername', 'createdAt'])
+             && post.authorId == request.auth.uid && post.authorUsername == myProfile().username
+             && validPostTexts() && isNow(post.createdAt) && post.isVideo is bool
+             && post.commentCount == 0 && post.likeCount == 0
+             // Deleting a post deletes this file, so it has to be the author's own.
+             && isUpload(post.imageUrl) && isText(post.storagePath, 1000)
+             && post.storagePath.split('/')[0] == 'posts' && post.storagePath.split('/')[1] == request.auth.uid;
+    }
+    function validNewComment() {
+      let comment = request.resource.data;
+      return comment.keys().hasOnly(['text', 'authorId', 'authorUsername', 'createdAt'])
+             && comment.authorId == request.auth.uid && comment.authorUsername == myProfile().username
+             && isText(comment.text, 2000) && comment.text.size() > 0 && isNow(comment.createdAt);
+    }
+
     match /posts/{postId} {
       allow read: if true;
-      allow create: if request.auth != null
-                    && request.resource.data.authorId == request.auth.uid;
+      allow create: if isActive() && validNewPost();
       // Everyone signed in can like/dislike and comment. The author can edit
       // the texts; the rest (pinning, for example) is for admins.
-      allow update: if isSignedIn()
-                    && ((resource.data.authorId == request.auth.uid && changedOnly(['title', 'description']))
+      allow update: if isActive()
+                    && ((resource.data.authorId == request.auth.uid && changedOnly(['title', 'description']) && validPostTexts())
                         || isReaction()
                         || isCommentCount()
                         || isAdmin());
-      allow delete: if request.auth != null
+      allow delete: if isActive()
                     && (resource.data.authorId == request.auth.uid || isAdmin());
 
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if request.auth != null;
-        allow update: if request.auth != null
-                      && request.auth.uid == resource.data.authorId;
-        allow delete: if request.auth != null
+        allow create: if isActive() && validNewComment()
+                      && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isActive() && request.auth.uid == resource.data.authorId
+                      && changedOnly(['text'])
+                      && isText(request.resource.data.text, 2000) && request.resource.data.text.size() > 0;
+        allow delete: if isActive()
                       && (request.auth.uid == resource.data.authorId || isAdmin());
       }
     }
@@ -117,6 +165,34 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // What members may change in their own profile, with the same limits as on the site
+    // (ProfilePage.tsx and socials.ts). Everything else, like roles, badges, the ban and the
+    // username, is for admins or the server.
+    function validCustomLink(links, i) {
+      return links.size() <= i || (links[i].keys().hasOnly(['label', 'url'])
+                                   && isText(links[i].label, 24) && isLink(links[i].url));
+    }
+    function validProfile() {
+      let me = request.resource.data;
+      let links = me.get('customLinks', []);
+      let socials = me.get('socials', {});
+      return changedOnly(['about', 'displayName', 'photoURL', 'socials', 'customLinks', 'gdUsername',
+                          'pointercrateUsername', 'ltclBackgroundLevelId', 'lastPostAt'])
+             && isText(me.get('about', ''), 500) && isText(me.get('displayName', ''), 32)
+             && isText(me.get('gdUsername', ''), 20) && isText(me.get('pointercrateUsername', ''), 50)
+             && (me.get('ltclBackgroundLevelId', null) == null || me.ltclBackgroundLevelId is number)
+             && me.get('lastPostAt', 0) is number
+             // Pictures only from here or Discord: any other server would see who looks at them.
+             && (me.get('photoURL', '') == '' || isUpload(me.photoURL)
+                 || (isText(me.photoURL, 300) && me.photoURL.matches('https://cdn[.]discordapp[.]com/.*')))
+             && socials is map && socials.size() <= 15
+             && socials.values().join(' ').size() <= 5000
+             && socials.values().join(' ').matches('(https?://[^ ]+( |$))*')
+             && links is list && links.size() <= 5
+             && validCustomLink(links, 0) && validCustomLink(links, 1) && validCustomLink(links, 2)
+             && validCustomLink(links, 3) && validCustomLink(links, 4);
+    }
+
     match /users/{uid} {
       // Public: usernames, avatars, roles, etc. are shown to logged-out
       // visitors too (feed, LTCL, profiles, bounty board).
@@ -125,19 +201,28 @@ service cloud.firestore {
       // sign-in (it bypasses these rules). Users can't create or delete their
       // own, or they could give themselves roles that way.
       allow create: if isAdmin();
-      // A user may edit their own profile but NOT their roles or badges (no
-      // self-promotion / self-awarding). Only admins can change those or ban.
       // The username comes from Discord at every sign-in: people are credited by it
       // on the LTCL, and by it they may sign the cards of their levels.
-      allow update: if isAdmin()
-                    || (request.auth != null && request.auth.uid == uid
-                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'banned', 'badges', 'username']));
+      allow update: if isAdmin() || (isActive() && request.auth.uid == uid && validProfile());
+    }
+
+    // The site sends these after a comment. They carry the sender's real name and a real post;
+    // notifications about trades are written only by the Cloud Functions.
+    function validNotification() {
+      let n = request.resource.data;
+      let post = get(/databases/$(database)/documents/posts/$(n.postId)).data;
+      return n.keys().hasOnly(['type', 'userId', 'postId', 'postTitle', 'commenterUsername', 'commentPreview',
+                               'createdAt', 'read'])
+             && (n.type == 'mention' || (n.type == 'comment' && n.userId == post.authorId))
+             && isText(n.userId, 128) && n.userId != request.auth.uid
+             && n.commenterUsername == myProfile().username && n.postTitle == post.title
+             && isText(n.commentPreview, 80) && isNow(n.createdAt) && n.read == false;
     }
 
     match /notifications/{id} {
-      allow read, update, delete: if request.auth != null
-                                  && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null;
+      allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow update: if request.auth != null && resource.data.userId == request.auth.uid && changedOnly(['read']);
+      allow create: if isActive() && validNotification();
     }
 
     // Cosmetic badge definitions: anyone can read, only admins define them.
@@ -197,7 +282,7 @@ service cloud.firestore {
         allow read: if true;
         allow create, delete: if false;
         // The one thing players change themselves: marking a favorite.
-        allow update: if isSignedIn() && request.auth.uid == uid
+        allow update: if isActive() && request.auth.uid == uid
                       && changedOnly(['favorite'])
                       && request.resource.data.favorite is bool;
       }
@@ -236,16 +321,32 @@ service cloud.firestore {
     // one confirming the reward was actually paid out.
     function isBountyManager() { return isAdmin() || hasRole('bounty-board-manager'); }
 
+    function validBountyTexts() {
+      let b = request.resource.data;
+      return isText(b.levelName, 100) && isText(b.get('description', ''), 2000)
+             && (b.get('levelId', null) == null || b.levelId is number || isText(b.levelId, 20))
+             && (b.get('aredlUrl', null) == null || isLink(b.aredlUrl));
+    }
+
     match /bounties/{bountyId} {
       allow read: if true;
-      allow create: if request.auth != null
+      allow create: if isActive() && validBountyTexts()
+                    && request.resource.data.keys().hasOnly(['levelName', 'levelId', 'aredlUrl', 'amount', 'description',
+                         'posterId', 'posterUsername', 'status', 'createdAt', 'completedBy', 'completedNote',
+                         'completedAt', 'confirmedByUsername'])
+                    && request.resource.data.posterUsername == myProfile().username
+                    && isNow(request.resource.data.createdAt)
+                    && request.resource.data.get('completedBy', null) == null
+                    && request.resource.data.get('completedNote', null) == null
+                    && request.resource.data.get('completedAt', null) == null
+                    && request.resource.data.get('confirmedByUsername', null) == null
                     && request.resource.data.posterId == request.auth.uid
                     && request.resource.data.status == 'open'
                     && request.resource.data.amount is number
                     && request.resource.data.amount >= 2;
-      allow update: if request.auth != null
+      allow update: if isActive()
                     && (
-                      (resource.data.posterId == request.auth.uid
+                      (resource.data.posterId == request.auth.uid && validBountyTexts()
                         && resource.data.status == 'open'
                         && changedOnly(['levelName', 'levelId', 'aredlUrl', 'amount', 'description'])
                         && request.resource.data.amount is number
@@ -254,7 +355,7 @@ service cloud.firestore {
                     );
       // Poster may cancel their own bounty only while it's still open; the
       // manager/admin can remove one (e.g. spam) regardless of status.
-      allow delete: if request.auth != null
+      allow delete: if isActive()
                     && ((resource.data.posterId == request.auth.uid && resource.data.status == 'open')
                         || isBountyManager());
     }

@@ -51,6 +51,9 @@ const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: Card
   duplicates: { label: txt.sortDuplicates, compare: (a, b) => (b.stack?.count ?? 0) - (a.stack?.count ?? 0) },
 }
 
+// What can't be shown while cards are picked for selling.
+const NOT_FOR_SALE = ['all', 'missing', 'favorites']
+
 // The star in the corner of a card. The owner marks favorites with it; others only see it
 // on the marked ones.
 function FavoriteStar({ stack, ownerUid, onError }: { stack: Stack; ownerUid: string | undefined; onError: (message: string) => void }) {
@@ -93,7 +96,6 @@ function PickTile({ stack, level, n, onToggle, onFewer, onMore }: {
           ? <Stepper n={n} max={stack.count} onFewer={() => onFewer(stack)} onMore={() => onMore(stack)} />
           : <><span className="text-white font-bold">×{stack.count}</span><TypeDots types={stack.types} /><SignedTag signed={shown.signed} level={level} /></>}
       </div>
-      <FavoriteStar stack={stack} ownerUid={undefined} onError={() => {}} />
     </div>
   )
 }
@@ -118,13 +120,14 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   const [error, setError] = useState('')
   const [open, setOpen] = useState<{ levelId: number; card: CardId } | null>(null)
 
-  // While picking, every owned version stands on its own and nothing else is shown.
+  // While picking, every owned version stands on its own and nothing else is shown. Favorites
+  // can't be sold, so they are left out.
   const picking = pickedBefore !== null
-  const show = picking && (showChosen === 'all' || showChosen === 'missing') ? 'owned' : showChosen
+  const show = picking && NOT_FOR_SALE.includes(showChosen) ? 'owned' : showChosen
   const group = picking ? 'versions' : groupChosen
-  // Copies that are gone since (sold or traded away) are no longer picked.
+  // Copies that are gone since (sold or traded away) or became favorites are no longer picked.
   const picked = useMemo(() => {
-    const ids = new Set(stacks.flatMap((s) => s.copies.map((c) => c.id)))
+    const ids = new Set(stacks.filter((s) => !s.favorite).flatMap((s) => s.copies.map((c) => c.id)))
     return (pickedBefore ?? []).filter((p) => ids.has(p.id))
   }, [pickedBefore, stacks])
   // The newest copies go first, so that the oldest stays, and signed ones last.
@@ -172,6 +175,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       const owned = byLevel.get(level.levelId) ?? []
       if (q && !levelMatches(level, q) && !owned.some((s) => hasCopy(s, q))) continue
       const matching = owned
+        .filter((s) => !picking || !s.favorite)
         .filter((s) => fits(s) || (fitsRarity(s) && types.includes(SIGNED) && hasSigned(s)))
         .filter((s) =>
           show === 'duplicates' ? s.count > 1
@@ -198,7 +202,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       }
     }
     return out
-  }, [levels, stacks, settings, search, show, group, sort, hardness])
+  }, [levels, stacks, settings, search, show, group, sort, hardness, picking])
 
   const tiles = useMemo(() => {
     const { compare } = SORTS[sort]
@@ -229,7 +233,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           className={`${inputCls} min-w-0`}
         />
         <Select label={txt.filterLabel} value={show} onChange={setShow}
-          options={Object.entries(SHOW).filter(([id]) => !picking || (id !== 'all' && id !== 'missing'))} />
+          options={Object.entries(SHOW).filter(([id]) => !picking || !NOT_FOR_SALE.includes(id))} />
         <Select label={txt.sortLabel} value={sort} onChange={setSort}
           options={Object.entries(SORTS).map(([id, s]): [string, string] => [id, s.label])} />
         {!picking && (
