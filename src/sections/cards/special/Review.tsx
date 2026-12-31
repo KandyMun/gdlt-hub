@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AuthorName } from '../../../shared/AuthorLink'
-import type { CardLevel } from '../data'
+import { useSignNames, type CardLevel } from '../data'
 import { errorText } from '../text'
 import { Button, inputCls, panelCls } from '../ui'
 import { isUsed, reviewDesign, type SavedDesign } from './designs'
@@ -12,6 +12,7 @@ import { wtxt } from './text'
 // `own` ones wait for somebody else of the staff.
 export default function Review({ saved, level, own }: { saved: SavedDesign; level: CardLevel; own: boolean }) {
   const [note, setNote] = useState('')
+  const linked = useSignNames()[saved.authorUid]?.names
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // Cards that have an autograph already keep it, so it can only be stopped, and once.
@@ -42,6 +43,7 @@ export default function Review({ saved, level, own }: { saved: SavedDesign; leve
         <div className="text-sm text-neutral-400 flex flex-col gap-1">
           <p>{wtxt.credits} <span className="text-neutral-200">{[...new Set([...level.creators, level.verifier].map((n) => n.trim()))].filter(Boolean).join(', ')}</span></p>
           <p>{wtxt.by} <span className="text-neutral-200"><AuthorName handle={saved.authorName} /> (@{saved.authorName})</span></p>
+          {linked && <p>{wtxt.linkedNames} <span className="text-neutral-200">{linked.join(', ')}</span></p>}
           {others.length > 0 && <p>{wtxt.otherAutographs} <span className="text-neutral-200">{others.map(([, a]) => `${a.by} ${a.given}/${a.run}`).join(', ')}</span></p>}
         </div>
       )}

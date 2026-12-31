@@ -5,7 +5,7 @@ import { AuthorName } from '../../../shared/AuthorLink'
 import { useCan } from '../../../shared/permissions'
 import Spinner from '../../../shared/Spinner'
 import { hasSpecialCard } from '../rules'
-import { useCardLevels, type CardLevel } from '../data'
+import { useCardLevels, useSignNames, type CardLevel } from '../data'
 import { errorText } from '../text'
 import { Button, panelCls } from '../ui'
 import CardView from '../CardView'
@@ -73,6 +73,7 @@ export default function WorkshopPage() {
   const mine = useMyDesigns(user?.uid)
   const waiting = useDesignsWith(isStaff ? 'submitted' : undefined)
   const approved = useDesignsWith(isStaff ? 'approved' : undefined)
+  const linked = useSignNames()
   const [level, setLevel] = useState<CardLevel>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -83,7 +84,8 @@ export default function WorkshopPage() {
   const find = (q: string) => listed
     .filter((l) => l.name.toLowerCase().includes(q) || String(l.levelId).startsWith(q))
     .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)))
-  const isMine = (l: CardLevel) => maySign(l, profile?.username ?? '')
+  const names = [profile?.username ?? '', ...(linked[user?.uid ?? '']?.names ?? [])]
+  const isMine = (l: CardLevel) => maySign(l, names)
   const signable = listed.filter(isMine).sort((a, b) => a.name.localeCompare(b.name))
   async function create(kind: Kind) {
     if (!level) return

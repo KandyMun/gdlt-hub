@@ -408,12 +408,17 @@ export function readAutograph(raw: unknown, allowed?: (address: string) => boole
 export const signs = (a: AutographDraft, card: { types: string[] }) => card.types.includes(a.type)
 
 // Who may sign the cards of a level. The LTCL knows people only by name; the names of members
-// are their usernames.
-export function maySign(level: { creators?: unknown; verifier?: unknown }, username: string): boolean {
-  const me = username.trim().toLowerCase()
+// are their usernames and those that staff gave them (names.ts).
+export function maySign(level: { creators?: unknown; verifier?: unknown }, mine: string[]): boolean {
+  const me = mine.map((name) => name.trim().toLowerCase()).filter(Boolean)
   const names = [...(Array.isArray(level.creators) ? level.creators : []), level.verifier]
-  return !!me && names.some((name) => typeof name === 'string' && name.trim().toLowerCase() === me)
+  return names.some((name) => typeof name === 'string' && me.includes(name.trim().toLowerCase()))
 }
+
+// The names staff gave to members, by the member's id.
+export type SignNames = Record<string, { username: string; names: string[] }>
+export const NAMES_MAX = 5 // for one member
+export const readSignNames = (raw: unknown): SignNames => (isObject(raw) ? raw as SignNames : {})
 
 // Designs are saved as JSON text: the database would otherwise index every value in them.
 export function parseDesign(json: unknown): Design | null {

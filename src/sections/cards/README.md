@@ -36,6 +36,7 @@ The browser only asks and shows the result.
 | change how administrators delete a player's cards | `functions/src/cards/remove.ts`; the buttons: `CardDialog.tsx`, `admin/DeleteAllCards.tsx`, `admin/PlayersTab.tsx` |
 | change a whole collection's page | `Collection.tsx` (shown by `CollectionPage.tsx` and at the bottom of a profile) |
 | change the favorite cards on a profile | `FavoriteCards.tsx`; the star in a card's corner: `FavoriteStar` in `CardBrowser.tsx` |
+| change who is named in a card's window, and where their links go | `Credits.tsx` |
 | change the signs of type combinations in a card's window | `Combinations.tsx`; their colours: `signOf` in `effects.tsx` |
 | change the coloured dots of the types | `TypeDots.tsx`, `TYPE_COLOURS` in `effects.tsx` |
 | change the exact chance of a card | `exactChance` in `functions/src/cards/rules.ts` |
@@ -86,6 +87,7 @@ The browser only asks and shows the result.
 | change what the pictures of ordinary and full cards have to be | sizes in `special/pictures.ts`, texts in `special/text.ts` |
 | change who approves special cards, pictures and autographs, or how many one person can make | `functions/src/cards/designs.ts` |
 | change who may sign a level's cards, which cards can be signed, or how many | `maySign`, `SIGNED_TYPES`, `RUN_MAX` in `functions/src/cards/design.ts` |
+| let a member sign who is called differently on the LTCL | on the site: Pakeliai → Administravimas → Vardai LTCL; the code: `functions/src/cards/names.ts`, `admin/NamesTab.tsx` |
 | change which drawn cards get an autograph | `functions/src/cards/autographs.ts` |
 | change the names, colours and signs of the three kinds of works | `special/kinds.ts`, names in `special/text.ts` |
 
@@ -132,7 +134,7 @@ reached. A full card then loses its other types (`signedTypes` in `design.ts`), 
 worth `SIGNED_TIMES` the value of its rarity (`rules.ts`), each one in full. Such a copy has `signed: {id, n}` for good, also after a trade; only its place in the
 list is on the copy, the picture is on the level. So an approved autograph can't be changed or
 deleted. Staff can stop it, and the cards that have it keep it. Who may sign goes by the
-username, so users can't change their own (`firestore.rules`).
+username, so users can't change their own (`firestore.rules`), and by the names staff gave them (`cardSettings/names`).
 
 A special card and an autograph can each have a sound (`sound` in the design and in the
 autograph, `readSound` in `design.ts`), sent in and approved together with the rest. It is heard

@@ -3,6 +3,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { CARDS_REGION, hasSpecialCard } from './rules'
 import { DESIGN_MAX, PICTURES, maySign, readAutograph, readDesign, readPictures } from './design'
+import { namesOf } from './names'
 import { cardRef, getCaller, refuse } from './store'
 
 // The workshop: anyone signed in makes special cards, or pictures for the ordinary cards of a
@@ -68,6 +69,7 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
   }
   if (submit && empty) throw refuse(empty)
 
+  const names = autograph ? await namesOf(caller) : []
   const now = Date.now()
   const ref = id === undefined ? designs.doc() : designs.doc(readId(id))
   const status = submit ? 'submitted' : 'draft'
@@ -86,7 +88,7 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
     if (!level.exists) throw refuse('no-level')
     if (mine && mine.size >= DESIGNS_MAX) throw refuse('too-many-designs')
     if (autograph) {
-      if (!maySign(level.data()!, caller.username)) throw refuse('not-your-level')
+      if (!maySign(level.data()!, names)) throw refuse('not-your-level')
       if (old.data()?.status === 'approved' || card?.data()?.autographs?.[ref.id]) throw refuse('autograph-final')
       if (submit && autograph.type === 'special' && !hasSpecialCard(card?.data() ?? {})) throw refuse('no-special')
     }

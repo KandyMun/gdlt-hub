@@ -1,5 +1,6 @@
 import { db } from '../firebase'
 import { moveCardDesigns } from './designs'
+import { moveCardNames } from './names'
 import { Collection, loadSettings, playerRef, recount, trades } from './store'
 
 /**
@@ -15,6 +16,7 @@ export async function mergeCardAccounts(
   if (dryRun) return copies
 
   await moveCardDesigns(fromUid, toUid, toName)
+  await moveCardNames(fromUid, toUid, toName)
 
   const open = await trades.where('participants', 'array-contains', fromUid).where('status', '==', 'pending').get()
   for (const t of open.docs) await t.ref.update({ status: 'cancelled', resolvedAt: Date.now() })

@@ -10,7 +10,7 @@ import {
   SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, hasSpecialCard, isRarity, parseCardKey, readSettings,
   type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard,
 } from './rules'
-import type { Autograph } from './special/design'
+import { readSignNames, type Autograph, type SignNames } from './special/design'
 
 // Everything the cards section reads from and sends to Firebase. Reads are live;
 // every change goes through a Cloud Function (functions/src/cards), except for
@@ -138,6 +138,13 @@ export function useCardSettings(): CardSettings {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   useEffect(() => onSnapshot(doc(db, 'cardSettings', 'main'), (snap) => setSettings(readSettings(snap.data()))), [])
   return settings
+}
+
+// The names that staff gave to members for signing cards, by the member's id.
+export function useSignNames(): SignNames {
+  const [names, setNames] = useState<SignNames>({})
+  useEffect(() => onSnapshot(doc(db, 'cardSettings', 'names'), (snap) => setNames(readSignNames(snap.data())), () => {}), [])
+  return names
 }
 
 // True when the database refuses to show card data. Anyone may read it, so this
@@ -374,6 +381,8 @@ export interface DrawnCard extends CardId, CopyRef { // `signed` when it has an 
 }
 // A pulled card that its owner had already. The first one of several equal ones isn't.
 export const isExtra = (c: DrawnCard) => !c.isNew && !c.signed
+
+export const setCardName = action<{ username: string; name: string } | { uid: string; name: string; remove: true }, { ok: true }>('setCardName')
 
 export const openPack = action<{ count: number }, {
   cards: DrawnCard[]

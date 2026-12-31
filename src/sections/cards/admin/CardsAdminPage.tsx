@@ -6,6 +6,7 @@ import Spinner from '../../../shared/Spinner'
 import { useCardLevels, useCardSettings } from '../data'
 import { txt } from '../text'
 import CardsList from './CardsList'
+import NamesTab from './NamesTab'
 import OpeningPreview from './OpeningPreview'
 import PlayersTab from './PlayersTab'
 import SettingsForm from './SettingsForm'
@@ -18,7 +19,7 @@ export default function CardsAdminPage() {
   const isAdmin = useIsAdmin()
   const { levels, loaded } = useCardLevels()
   const settings = useCardSettings()
-  const [tab, setTab] = useState<'cards' | 'settings' | 'preview' | 'players'>('cards')
+  const [tab, setTab] = useState<'cards' | 'settings' | 'preview' | 'names' | 'players'>('cards')
   // Kept here because the form starts over whenever the saved settings change.
   const [justSaved, setJustSaved] = useState(false)
 
@@ -28,8 +29,8 @@ export default function CardsAdminPage() {
   return (
     <div className="flex flex-col gap-4 max-w-4xl mx-auto">
       <h1 className="text-white font-bold text-xl">{txt.adminTitle}</h1>
-      <div className="flex sm:gap-2 border-b border-neutral-800">
-        {([['cards', txt.adminCards], ['settings', txt.adminSettings], ['preview', txt.adminPreview], ['players', txt.adminPlayers]] as const).filter(([id]) => id !== 'players' || isAdmin).map(([id, label]) => (
+      <div className="flex flex-wrap sm:gap-2 border-b border-neutral-800">
+        {([['cards', txt.adminCards], ['settings', txt.adminSettings], ['preview', txt.adminPreview], ['names', txt.adminNames], ['players', txt.adminPlayers]] as const).filter(([id]) => id !== 'players' || isAdmin).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -44,6 +45,7 @@ export default function CardsAdminPage() {
       </div>
       {tab === 'cards' && <CardsList levels={levels} settings={settings} />}
       {tab === 'preview' && <OpeningPreview levels={levels} settings={settings} />}
+      {tab === 'names' && <NamesTab levels={levels} />}
       {tab === 'players' && isAdmin && <PlayersTab />}
       {tab === 'settings' && (isAdmin
         ? (

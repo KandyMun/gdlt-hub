@@ -2,6 +2,7 @@ import { RARITIES, type CardId } from './rules'
 import { imagesOf, songOf, typeNames, type CardLevel } from './data'
 import { EFFECTS, FULL_PICTURE, ratioOf } from './effects'
 import { usePicture } from './usePicture'
+import { useDisplayNames } from '../../shared/userProfiles'
 
 function Stars({ n }: { n: number }) {
   return (
@@ -18,7 +19,8 @@ function Stars({ n }: { n: number }) {
 // The texts of a card: under the picture, or over the bottom of a full one.
 function Info({ card, copyId, level, full }: { card: CardId; copyId: string | undefined; level: CardLevel; full: boolean }) {
   const nameSize = level.name.length > 22 ? 36 : level.name.length > 13 ? 45 : 58
-  const byline = [level.publisher, level.releaseDate].filter(Boolean).join(' · ')
+  const [publisher] = useDisplayNames([level.publisher])
+  const byline = [publisher, level.releaseDate].filter(Boolean).join(' · ')
   const types = typeNames(card.types)
   const song = songOf(level)
   return (

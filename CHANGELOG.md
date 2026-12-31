@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.8.3.2.1] - 2026-12-31
+
+### Pridėta
+- Kortos informacijos lange rodomi lygio kūrėjai ir jį patvirtinęs žaidėjas, su nuorodomis į jų profilius arba LTCL puslapius.
+- Autografą gali dėti ir tie lygio kūrėjai bei verifier, kurių vardas svetainėje kitoks nei LTCL: tam reikia kreiptis į administraciją, kad vardus susietų.
+
+### Pakeista
+- Kortose rodomi tokie patys vardai kaip LTCL sąraše, o ne Discord vardai. Kolekcijoje pagal juos galima ir ieškoti.
+
 ## [v0.8.3.2] - 2026-12-31
 
 ### Pridėta

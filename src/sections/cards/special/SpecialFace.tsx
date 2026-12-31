@@ -11,7 +11,7 @@ import ShaderLayer from './ShaderLayer'
 import { calm, usePointerOver } from './moving'
 import Video from './Video'
 import { STAR } from './stage'
-import { fill } from './words'
+import { fill, useNamed } from './words'
 import './special.css'
 
 const u = (n: number) => `calc(${n} * var(--u))`
@@ -151,13 +151,14 @@ export default function SpecialFace({ card, copyId, level, design: given, playin
 }) {
   const saved = useSpecial(given ? null : level)
   const design = given ?? saved
+  const named = useNamed(level, design?.layers.map((l) => (l.kind === 'text' ? l.text : '')) ?? [])
   const ref = useRef<HTMLDivElement>(null)
   const over = usePointerOver(ref)
   const running = !still && !calm.matches && !!(playing || over)
   const rank = RARITIES.findIndex((r) => r.id === card.rarity)
   const rarity = RARITIES[rank]?.color ?? '#ffffff'
   const seed = level.levelId % 1000
-  const contents = (l: Layer) => design && <Contents layer={l} {...{ design, level, copyId, seed, rarity, running }} stars={rank + 1} />
+  const contents = (l: Layer) => design && <Contents layer={l} {...{ design, level: named, copyId, seed, rarity, running }} stars={rank + 1} />
 
   return (
     <div ref={ref} className="sp" data-bare={design && !design.frame ? '' : undefined} style={{ background: design ? cssColour(design.background) : undefined }}>
@@ -178,7 +179,7 @@ export default function SpecialFace({ card, copyId, level, design: given, playin
         >
           {l.effects.length === 0 ? contents(l) : (
             <EffectLayer
-              layer={l} text={l.kind === 'text' ? fill(l.text, level, copyId) : ''} picture={l.kind === 'picture' ? pictureOf(l, level) : null}
+              layer={l} text={l.kind === 'text' ? fill(l.text, named, copyId) : ''} picture={l.kind === 'picture' ? pictureOf(l, level) : null}
               stars={rank + 1} running={running} still={design.still} seed={seed} rarity={rarity}
             >
               {contents(l)}

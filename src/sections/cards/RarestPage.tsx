@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../shared/AuthContext'
+import { AuthorName } from '../../shared/AuthorLink'
 import Avatar from '../../shared/Avatar'
 import Spinner from '../../shared/Spinner'
 import { levelMatches } from '../ltcl/ltclLevels'
@@ -130,7 +131,7 @@ export default function RarestPage() {
           find={(q) => [...levels.values()].filter((l) => levelMatches(l, q))
             .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))}
         >
-          {(l) => <><span className="min-w-0 truncate">{l.name}</span><span className="text-neutral-400 text-xs shrink-0">{l.publisher}</span></>}
+          {(l) => <><span className="min-w-0 truncate">{l.name}</span><span className="text-neutral-400 text-xs shrink-0"><AuthorName handle={l.publisher} /></span></>}
         </SearchField>
         <Choice title={txt.rarityLabel} options={RARITIES} chosen={rarities} onChange={setRarities} />
         <Choice title={txt.findTypes} options={CARD_TYPES} chosen={types} onChange={setTypes} />

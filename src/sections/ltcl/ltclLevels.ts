@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
+import { knownName } from '../../shared/userProfiles'
 
 // Placements past this are "Legacy" and worth 0 points.
 export const LEGACY_AFTER = 100
@@ -71,10 +72,11 @@ export interface LtclLevel {
 }
 
 // Whether a level is what somebody types into a search: its name, id, or one of the
-// people who made it. `q` is in lower case.
+// people who made it, also by the name they are shown by. `q` is in lower case.
 export function levelMatches(l: Pick<LtclLevel, 'levelId' | 'name' | 'publisher' | 'creators'>, q: string): boolean {
   return String(l.levelId).includes(q)
-    || [l.name, l.publisher, ...(l.creators ?? [])].some((x) => (x ?? '').toLowerCase().includes(q))
+    || l.name.toLowerCase().includes(q)
+    || [l.publisher, ...(l.creators ?? [])].some((x) => [x ?? '', knownName(x ?? '') ?? ''].some((n) => n.toLowerCase().includes(q)))
 }
 
 // Average of a level's record enjoyments, ignoring unrated ones (null when none).

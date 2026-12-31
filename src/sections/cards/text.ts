@@ -127,6 +127,9 @@ export const txt = {
   // Autographs
   signed: 'Su autografu',
   signedTitle: (number: string) => `Korta su autografu, ${number}`,
+  creators: 'Sukūrė:', // …the names, as on the LTCL
+  publisher: 'Įkėlė:',
+  verifier: 'Patvirtino:',
   signedRun: 'Tiražas:', // …3/10
   signedBy: 'Autografas:', // …the name
   signedStrip: 'Kortos su autografu',
@@ -270,6 +273,15 @@ export const txt = {
   adminSettings: 'Nustatymai',
   adminPreview: 'Peržiūra',
   adminPlayers: 'Žaidėjai',
+  adminNames: 'Vardai LTCL',
+  namesTitle: 'Nariai, kurių vardas LTCL kitoks',
+  namesHint: 'Autografą dėti gali lygio kūrėjai ir verifier. Jie atpažįstami pagal vardą, todėl, jei svetainėje narys vadinasi kitaip nei LTCL sąraše, susiek jį čia. Prieš susiedamas įsitikink, kad tai tikrai tas žmogus.',
+  namesUser: 'Vardas svetainėje',
+  namesName: 'Vardas LTCL sąraše',
+  namesAdd: 'Susieti',
+  namesNone: 'Dar nieko nesusieta.',
+  namesLevels: (n: number) => (n ? plural(n, 'lygis', 'lygiai', 'lygių') : 'sąraše nėra lygių šiuo vardu'),
+  namesRemove: (name: string, username: string) => `Atsieti vardą ${name} nuo @${username}`,
   player: 'Žaidėjas',
   chooseMe: 'Pasirinkti save',
   seeCollection: 'Peržiūrėti kolekciją',
@@ -398,7 +410,11 @@ const errors: Record<string, string> = {
   'own-design': 'Savo darbo patvirtinti negali. Tai turi padaryti kitas administratorius arba LTCL moderatorius.',
   'no-autograph': 'Pirma įkelk savo autografą.',
   'empty-picture': 'Šioje nuotraukoje nieko nesimato: ji visa permatoma.',
-  'not-your-level': 'Autografą dėti gali tik lygio kūrėjai ir verifier. Jei tai tu, paprašyk administracijos LTCL sąraše įrašyti tavo svetainės vardą.',
+  'no-user': 'Tokio nario svetainėje nėra. Įrašyk jo Discord vardą be klaidų.',
+  'bad-name': 'Įrašyk vardą iš LTCL sąrašo.',
+  'name-taken': 'Šis vardas jau susietas su nariu.',
+  'too-many-names': 'Vienam nariui daugiau vardų susieti negalima.',
+  'not-your-level': 'Autografą dėti gali tik lygio kūrėjai ir verifier. Jei tai tu, bet svetainėje vadiniesi kitaip nei LTCL, paprašyk administracijos susieti tavo vardą.',
   'autograph-final': 'Patvirtinto autografo keisti nebegalima.',
   'no-special': 'Šis lygis dar neturi patvirtintos specialios kortos.',
   'design-used': 'Šis darbas naudojamas kortose. Pirma jį iš ten turi išimti administracija.',

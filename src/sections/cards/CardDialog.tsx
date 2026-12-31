@@ -12,6 +12,7 @@ import { cardsAcc, errorText, txt } from './text'
 import { Button, Dialog, RarityName } from './ui'
 import CardView from './CardView'
 import Combinations from './Combinations'
+import Credits from './Credits'
 import { SignedRun, SignedTag } from './Marks'
 import { calm } from './packs/beats'
 import Replay from './packs/Replay'
@@ -149,6 +150,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
             {copy?.signed ? <p className="text-white font-semibold"><SignedRun signed={copy.signed} level={level} /></p> : chance > 0 ? (
               <p title={txt.chanceTitle} className="text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</p>
             ) : <p className="text-neutral-500">{txt.chanceNone}</p>}
+            <Credits level={level} />
             {vintage && <p className="text-amber-200/80">{txt.vintageNote}</p>}
             {level.special && card.types.includes('special') && <p className="text-neutral-400">{txt.designBy} <AuthorName handle={level.special.authorName} /></p>}
             {autograph && (

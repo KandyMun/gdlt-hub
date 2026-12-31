@@ -13,6 +13,7 @@ import {
 //   cards/{levelId}                   what staff set: rarity, picture, texts; and what they
 //                                     approved (designs.ts), also autographs (autographs.ts)
 //   cardSettings/main                 prices, odds, multipliers
+//   cardSettings/names                other names members have on the LTCL (names.ts)
 //   cardPlayers/{uid}                 currency, points, copies per level
 //   cardPlayers/{uid}/stacks/{key}    owned cards; the copies of one card share a
 //                                     document and are listed in `copies`
