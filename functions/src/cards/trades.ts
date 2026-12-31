@@ -67,7 +67,7 @@ export const createCardTrade = onCall({ region: CARDS_REGION }, async (request) 
     const trade: TradeDoc = {
       participants: [caller.uid, toUid],
       fromUid: caller.uid, fromName: caller.username, toUid, toName,
-      give, want, status: 'pending', createdAt: now, resolvedAt: null,
+      give: mine.describe(give), want: theirs.describe(want), status: 'pending', createdAt: now, resolvedAt: null,
     }
     tx.set(trades.doc(id), trade)
     tx.set(db.collection('notifications').doc(), notification(toUid, 'card-trade-offer', caller.username))

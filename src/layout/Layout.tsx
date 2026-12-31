@@ -21,6 +21,7 @@ import HomeNav from '../sections/home/HomeNav'
 import PromoDialog from '../sections/promo/PromoDialog'
 import { txt as promoTxt } from '../sections/promo/text'
 import WalletBadge from '../shared/currency/WalletBadge'
+import MusicButton, { MusicMenuItem } from '../shared/music/MusicButton'
 import MotdBanner from './MotdBanner'
 import VERSION from '../shared/version'
 
@@ -78,7 +79,8 @@ export default function Layout() {
       <header className="sticky top-0 z-40 bg-neutral-950/80 backdrop-blur border-b border-neutral-800 px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
         <button onClick={() => navigate('/')} className="min-w-0 shrink text-white font-bold text-xl sm:text-2xl tracking-tight cursor-pointer truncate">
           <span className="flag-text">GDLT</span> Hub
-          {pageLabel && <span className="text-neutral-400 text-base sm:text-lg"> : {pageLabel}</span>}
+          {/* The cards have so many tabs that the name wouldn't fit next to them. */}
+          {pageLabel && <span className={`text-neutral-400 text-base sm:text-lg ${inPacks ? 'lg:hidden xl:inline' : ''}`}> : {pageLabel}</span>}
           <span className="hidden sm:inline lg:hidden xl:inline text-neutral-600 text-xs font-normal"> {VERSION}</span>
         </button>
 
@@ -113,6 +115,8 @@ export default function Layout() {
             </div>
           )}
           <WalletBadge />
+          {/* On phones, and next to the many tabs of the cards, there is no room for it: it is in the menu then. */}
+          <MusicButton className={user ? 'hidden sm:block lg:hidden min-[85rem]:block' : ''} />
           <a
             href={GDLT_DISCORD_URL}
             target="_blank"
@@ -174,6 +178,7 @@ export default function Layout() {
                     >
                       {promoTxt.menu}
                     </button>
+                    <MusicMenuItem className="sm:hidden lg:block min-[85rem]:hidden" />
                     {(canManageSite || canManageMotd) && (
                       <button
                         onClick={() => { setMenuOpen(false); navigate('/admin') }}

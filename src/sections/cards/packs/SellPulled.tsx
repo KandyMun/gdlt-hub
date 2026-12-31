@@ -1,51 +1,68 @@
 import { useState } from 'react'
+import { useAuth } from '../../../shared/AuthContext'
 import Money from '../../../shared/currency/Money'
 import { cardKey, sellValue, type CardSettings } from '../rules'
-import { sellCopies, type CardLevel, type DrawnCard } from '../data'
+import { isExtra, sellCopies, useStacks, type CardLevel, type DrawnCard } from '../data'
 import { errorText, txt } from '../text'
 import { Button } from '../ui'
+import PointsAfterSale from '../PointsAfterSale'
 import SellList from '../SellList'
 
-// Sells everything that was just pulled, after asking once more. It stands among the
-// buttons at the end of an opening; the question and the result get a row of their own
-// above them. Once sold, the cards fade (`data-sold` in opening.css).
-export default function SellPulled({ cards, levels, settings }: {
+// Sells everything that was just pulled but signed cards, or only the duplicates, after asking
+// once more. It stands among the buttons at the end of an opening; the question and the result
+// get a row of their own above them. Once sold, the cards fade (`data-sold` in opening.css).
+export default function SellPulled({ cards: pulled, levels, settings }: {
   cards: DrawnCard[]
   levels: Map<number, CardLevel>
   settings: CardSettings
 }) {
-  const [state, setState] = useState<'idle' | 'asking' | 'busy' | 'sold'>('idle')
+  const { user } = useAuth()
+  // RecentPulls on the same page listens to them too, so this reads nothing more.
+  const { stacks } = useStacks(user?.uid)
+  const [asking, setAsking] = useState<'all' | 'extra' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [sold, setSold] = useState<'all' | 'extra' | null>(null)
   const [error, setError] = useState('')
   const [gained, setGained] = useState(0)
-  const value = cards.reduce((sum, c) => sum + sellValue(settings, c), 0)
+  const all = pulled.filter((c) => !c.signed && !(sold === 'extra' && isExtra(c)))
+  const extra = all.filter(isExtra)
+  const worth = (list: DrawnCard[]) => list.reduce((sum, c) => sum + sellValue(settings, c), 0)
+  const cards = asking === 'extra' ? extra : all
   const fresh = cards.filter((c) => c.isNew).length
+  const copies = cards.map((c) => ({ key: cardKey(c), id: c.id }))
 
   async function sell() {
-    setState('busy')
+    setBusy(true)
     setError('')
     try {
-      setGained(await sellCopies(cards.map((c) => ({ key: cardKey(c), id: c.id }))))
-      setState('sold')
+      const got = await sellCopies(copies)
+      setGained(gained + got)
+      setSold(asking)
     } catch (e) {
       setError(errorText(e))
-      setState('idle')
     }
+    setAsking(null)
+    setBusy(false)
   }
 
   const row = 'order-first basis-full text-center text-sm'
-  if (state === 'sold') return <p data-sold className={`${row} text-emerald-400`}>{txt.soldFor} <Money n={gained} /></p>
   return (
     <>
       {error && <p className={`${row} text-red-400`}>{error}</p>}
-      {state === 'idle' ? (
-        <Button onClick={() => setState('asking')}>{txt.sellPulled} · <Money n={value} /></Button>
+      {sold && <p data-sold={sold} className={`${row} text-emerald-400`}>{txt.soldFor} <Money n={gained} /></p>}
+      {sold === 'all' ? null : !asking ? (
+        <>
+          {extra.length > 0 && <Button onClick={() => setAsking('extra')}>{txt.sellDuplicates} ({extra.length}) · <Money n={worth(extra)} /></Button>}
+          {all.length > 0 && <Button onClick={() => setAsking('all')}>{sold ? txt.sellPulledRest : txt.sellPulled} · <Money n={worth(all)} /></Button>}
+        </>
       ) : (
         <div className={`${row} text-neutral-200 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pb-1`}>
-          <p>{txt.sellPulledConfirm(cards.length)} <Money n={value} />?{fresh > 0 && ` ${txt.sellPulledNew(fresh)}`}</p>
+          <p>{asking === 'extra' ? txt.sellPulledExtra(cards.length) : txt.sellPulledConfirm(cards.length)} <Money n={worth(cards)} />?{asking === 'extra' && ` ${txt.sellPulledKept}`}{fresh > 0 && ` ${txt.sellPulledNew(fresh)}`}{pulled.some((c) => c.signed) && ` ${txt.sellPulledSigned}`}</p>
           <div className="flex gap-2">
-            <Button look="bad" disabled={state === 'busy'} onClick={sell}>{state === 'busy' ? txt.selling : txt.yes}</Button>
-            <Button disabled={state === 'busy'} onClick={() => setState('idle')}>{txt.cancel}</Button>
+            <Button look="bad" disabled={busy} onClick={sell}>{busy ? txt.selling : txt.yes}</Button>
+            <Button disabled={busy} onClick={() => setAsking(null)}>{txt.cancel}</Button>
           </div>
+          <div className="basis-full"><PointsAfterSale cards={copies} stacks={stacks} settings={settings} /></div>
           <div className="basis-full"><SellList keys={cards.map(cardKey)} levels={levels} settings={settings} /></div>
         </div>
       )}

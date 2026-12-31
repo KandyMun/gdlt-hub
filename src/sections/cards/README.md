@@ -10,6 +10,7 @@ Everything about the cards is in three places, all of them only about cards:
 | `src/sections/cards/` | pages, card design, texts |
 | `functions/src/cards/` | the rules of the game and everything that changes data |
 | "LTCL cards" in `firestore.rules`, `card-media` in `storage.rules` | who can read and write |
+| `storage-cors.json` | lets shaders use uploaded pictures, and texts uploaded fonts (see "Special cards") |
 
 Opening packs, selling, trading and currency are decided by the Cloud Functions.
 The browser only asks and shows the result.
@@ -21,7 +22,7 @@ The browser only asks and shows the result.
 | change prices, odds, points | on the site: Pakeliai → Administravimas → Nustatymai |
 | set a level's rarity, picture, animation, texts | on the site: Pakeliai → Administravimas → Kortos |
 | set many rarities at once from a list | on the site: Pakeliai → Administravimas → Kortos → Įkelti retumus sąrašu (`admin/ImportRarities.tsx`) |
-| change what is printed on a card | `CardFace.tsx`, "Contents" in `card.css` |
+| change what is printed on a card (not a special one) | `CardFace.tsx`, "Contents" in `card.css` |
 | change the window of one card | `CardDialog.tsx` |
 | change how a type looks | its `.fx-…` block in `card.css` |
 | add a card type | a line in `CARD_TYPES` (`functions/src/cards/rules.ts`), an effect in `effects.tsx`, a class in `card.css` |
@@ -48,8 +49,16 @@ The browser only asks and shows the result.
 | change how a trade's points and its verdict are shown | `TradePoints.tsx`; the calculation: `tradePoints` in `functions/src/cards/rules.ts` |
 | change how a player is found by name | `PlayerSearch.tsx` |
 | change the list of all cards in a pack | `packs/PackCards.tsx` |
-| change selling everything that was just pulled | `packs/SellPulled.tsx` |
+| change how a sale's points are shown | `PointsAfterSale.tsx` |
+| change selling what was just pulled, all or only duplicates | `packs/SellPulled.tsx` |
 | change the opening animation | lengths at the top of `packs/PackOpening.tsx`, movements in `packs/opening.css` |
+| change how a card turns into a full one while opening | "Unfolding" in `card.css`, `Leaving` in `CardFace.tsx`; how long it takes: `unfold` in `packs/PackOpening.tsx` |
+| change the strip of signed cards on the home page | `SignedStrip.tsx`, `signedStrip.css`; which ones are in it: `loadSignable` in `data.ts` |
+| change the sounds | the files in `src/shared/sounds/effects/` (its README says which is which); when they are played: `play(` in `packs/PackOpening.tsx`, `packs/OpenedCards.tsx` and `data.ts` |
+| change how a turned card gets its types, or their order | `packs/beats.ts`; their labels: `.po-types` in `packs/opening.css` |
+| change the chance under a turned card | `packs/Chance.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
+| change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx` |
+| change the show of a special card | `packs/SpecialShow.tsx` (its length at the top), `packs/show.css`; the maker's own video: `special/ShowField.tsx`, `special/clips.ts` |
 | change how often a pack opens as a roulette | `packs/roulette.ts` |
 | change how many packs can be opened at once | `OPEN_MAX` in `functions/src/cards/rules.ts`; the field: `packs/OpenMany.tsx` |
 | see how packs open without spending anything | on the site: Pakeliai → Administravimas → Peržiūra |
@@ -61,6 +70,20 @@ The browser only asks and shows the result.
 | change how daily and earned urvai work | `refill` in `functions/src/cards/rules.ts`, `pay` and `earn` in `functions/src/cards/store.ts` |
 | change the currency's picture, name or place in the top bar | `src/shared/currency/`, `public/urvas.svg`, `currency` in `src/shared/i18n/locales/lt.ts` |
 | change a text | `text.ts` |
+
+| change the ready fonts, or what fonts can be uploaded | `FONTS` in `functions/src/cards/design.ts`, `FONT` in `special/stage.ts`, names in `special/LayerFields.tsx`; uploads: `special/fonts.ts`, `storage.rules` |
+| let makers of special cards change something new | a line in `functions/src/cards/design.ts`, its drawing in `special/SpecialFace.tsx` and, for layers with effects, `special/stage.ts`, its control in `special/LayerFields.tsx` |
+| change the words like `{name}` for special cards | `special/words.ts` |
+| add an effect to the frames makers can put on special cards | `FRAME_EFFECTS` in `functions/src/cards/design.ts`, `.sp-band` in `special/special.css`, its name in `special/LayerFields.tsx` |
+| add a ready effect that can be put on any layer | its name in `EFFECTS` in `functions/src/cards/design.ts`, its code in `special/effects.ts` |
+| change what a shader can use, or its examples | `special/shader.ts` and the help in `special/text.ts`; `special/examples.ts` |
+| change how layers line up with the card and each other | `special/lines.ts`; the buttons are in `special/Align.tsx` |
+| change what a new special card starts with | `special/starter.ts` |
+| change what the pictures of ordinary and full cards have to be | sizes in `special/pictures.ts`, texts in `special/text.ts` |
+| change who approves special cards, pictures and autographs, or how many one person can make | `functions/src/cards/designs.ts` |
+| change who may sign a level's cards, which cards can be signed, or how many | `maySign`, `SIGNED_TYPES`, `RUN_MAX` in `functions/src/cards/design.ts` |
+| change which drawn cards get an autograph | `functions/src/cards/autographs.ts` |
+| change the names, colours and signs of the three kinds of works | `special/kinds.ts`, names in `special/text.ts` |
 
 Never change the `id` of an existing rarity or type: it is saved on every card
 players own. After changing anything in `functions/`, deploy the functions too.
@@ -78,6 +101,71 @@ cheap. Selling and trading always name the exact copies.
 
 Show a card anywhere with `<CardView card={…} level={…} />`. It scales to the
 width it gets and turns towards the pointer by itself.
+
+## Special cards
+
+A special card is made to order for one level in the workshop (`/packs/workshop`, the folder
+`special/`): a pile of layers (pictures, videos, texts, shapes, frames, shaders) with no fixed
+layout. It never has any of the other types.
+
+Anyone signed in can make one (`cardDesigns/{id}`) and send it in. Staff can't approve their
+own work, somebody else of them has to. When it is approved, a
+copy goes to `cardSpecials/{levelId}` and packs can hold the card; what its maker changes
+later stays out until it is approved again. A level without an approved design can still have
+the older kind of special card, an uploaded GIF.
+
+The workshop also takes pictures for a level's ordinary cards (`special/PicturesEditor.tsx`):
+one for the top of the card, one for the cards of type `fullart`, which it covers whole. The
+layout of those cards doesn't change. Approved ones are written to `image` and `imageFull` in
+`cards/{levelId}`, the same fields staff set in the card editor. A level without `imageFull`
+shows its ordinary picture there.
+
+The third kind of work is an autograph (`special/AutographEditor.tsx`): a creator or the
+verifier of a level puts a picture of it on the level's special or full card (with no other
+types) and says how many cards get it. An approved one is kept in `autographs` of
+`cards/{levelId}`, and the next cards of that kind drawn from packs get it, until the number is
+reached. Such a copy has `signed: {id, n}` for good, also after a trade; only its place in the
+list is on the copy, the picture is on the level. So an approved autograph can't be changed or
+deleted. Staff can stop it, and the cards that have it keep it. Who may sign goes by the
+username, so users can't change their own (`firestore.rules`).
+
+A special card and an autograph can each have a sound (`sound` in the design and in the
+autograph, `readSound` in `design.ts`), sent in and approved together with the rest. It is heard
+when the card is drawn (`packs/ownSounds.ts`). How long it may be: `SOUND_SECONDS`; how big:
+`SOUND_MAX` in `data.ts` and `storage.rules`.
+
+A special card can also have a video or a GIF over the whole screen for when it is drawn (`show` in the
+design, `readShow` in `design.ts`, `special/clips.ts`): one for lying screens, one for standing
+ones, or only one, which the other screens cut (`x` and `y` say what stays). `packs/SpecialShow.tsx`
+plays it, and the usual show when there is none or it doesn't start in time. The files go
+straight from the storage to the browser, only the version that fits, and only when somebody
+draws the card. Of videos only H.264 MP4 is taken, because it plays everywhere. How long a GIF is
+is measured when it is uploaded and kept in the design (`gif`), because browsers don't tell.
+The maker chooses between the video's own sound (`heard`) and the card's track. The video element
+is always silent: its sound is played from the same file as any other track, because phones let a
+page start only silent videos. Such a file is read whole before it starts.
+
+`Marks.tsx` draws pictures and videos lying on top of any card, and `special/Arrange.tsx` with `whole`
+moves, turns and scales one. Neither knows about autographs, so stickers can use them too.
+
+What makers write is never run as a program on the server: a design is saved as text, every
+value in it is checked (`readDesign`), and a file can only be one uploaded to this site.
+Shaders run on the visitor's graphics card, only in their own small picture, and can't reach
+the page. They take turns (`special/drawing.ts`), so many of them move less smoothly but stay
+sharp. One that is too slow by itself is drawn smaller, then stands still; one that freezes the
+browser isn't drawn again for a day. Someone else's unapproved shaders run only after a click.
+One person can have 30 designs (`designs.ts`) and upload 50 files a day (`storage.rules` and
+`uploadCardMedia`; change both).
+
+To let shaders use uploaded pictures and videos, and texts uploaded fonts, the file storage has to be told once to give
+them to scripts (with Google's `gcloud` tool, also available as Cloud Shell in the browser):
+
+```
+gcloud storage buckets update gs://<bucket> --cors-file=storage-cors.json
+```
+
+Until then a shader with an uploaded picture shows just that picture, and a text with an
+uploaded font has a plain one.
 
 ## Trying it on your own computer
 

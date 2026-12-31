@@ -1,7 +1,6 @@
 import { RARITIES, type CardId } from './rules'
-import { songOf, typeNames, type CardLevel } from './data'
-import { EFFECTS, FULL_PICTURE } from './effects'
-import { txt } from './text'
+import { imagesOf, songOf, typeNames, type CardLevel } from './data'
+import { EFFECTS, FULL_PICTURE, ratioOf } from './effects'
 import { usePicture } from './usePicture'
 
 function Stars({ n }: { n: number }) {
@@ -16,29 +15,66 @@ function Stars({ n }: { n: number }) {
   )
 }
 
-// What is printed on the front of a card. To change a card's design or the
-// information on it, this file and the "Contents" part of card.css are enough.
-export default function CardFace({ card, copyId, level, vintage, still }: {
-  card: CardId
-  copyId: string | undefined
-  level: CardLevel
-  vintage: boolean
-  still?: boolean
-}) {
-  const full = card.types.some((t) => FULL_PICTURE.includes(t))
-  const special = card.types.includes('special')
-  const pictures = special && level.animation ? [level.animation, ...level.images] : level.images
-  const { picture, events, ready } = usePicture(pictures)
-
+// The texts of a card: under the picture, or over the bottom of a full one.
+function Info({ card, copyId, level, full }: { card: CardId; copyId: string | undefined; level: CardLevel; full: boolean }) {
   const nameSize = level.name.length > 22 ? 36 : level.name.length > 13 ? 45 : 58
   const byline = [level.publisher, level.releaseDate].filter(Boolean).join(' · ')
   const types = typeNames(card.types)
   const song = songOf(level)
+  return (
+    <div className="gc-info">
+      {!full && <div className="gc-mark" aria-hidden="true">LTCL</div>}
+      <div className="gc-name" style={{ fontSize: `calc(${nameSize} * var(--u))` }}>{level.name}</div>
+      <div className="gc-meta">
+        {song && <div>♪ {song}</div>}
+        {byline && <div>{byline}</div>}
+      </div>
+      {!full && level.description && <div className="gc-desc">{level.description}</div>}
+      <div className="gc-ids" style={full ? { marginTop: 'calc(12 * var(--u))' } : undefined}>
+        {types && <div>{types}</div>}
+        {!full && <div>ID {level.levelId}</div>}
+        {copyId && <div className="gc-code">{copyId}</div>}
+      </div>
+    </div>
+  )
+}
+
+const Place = ({ level }: { level: CardLevel }) => <div className="gc-place">{level.placement ? `#${level.placement}` : '–'}</div>
+
+// What a card had before it became a full one, on its way out: the texts slide down, and the
+// small picture, if the full one is another, fades. The movements are in card.css, "Unfolding".
+function Leaving({ card, copyId, level, picture }: { card: CardId; copyId: string | undefined; level: CardLevel; picture: string | undefined }) {
+  const before = usePicture(imagesOf(level))
+  return (
+    <div className="gc-content gc-leaving" aria-hidden="true">
+      {before.picture && before.picture !== picture && (
+        <div className="gc-art" style={ratioOf(before.ratio)}><img src={before.picture} alt="" decoding="sync" draggable={false} {...before.events} style={before.ready ? undefined : { visibility: 'hidden' }} /></div>
+      )}
+      <Info card={{ ...card, types: card.types.filter((t) => !FULL_PICTURE.includes(t)) }} copyId={copyId} level={level} full={false} />
+      <Place level={level} />
+    </div>
+  )
+}
+
+// What is printed on the front of a card. To change a card's design or the
+// information on it, this file and the "Contents" part of card.css are enough.
+export default function CardFace({ card, copyId, level, still, unfolding }: {
+  card: CardId
+  copyId: string | undefined
+  level: CardLevel
+  still?: boolean
+  unfolding?: boolean // it is just becoming a full card
+}) {
+  const full = card.types.some((t) => FULL_PICTURE.includes(t))
+  const special = card.types.includes('special')
+  const images = imagesOf(level, full)
+  const pictures = special && level.animation ? [level.animation, ...images] : images
+  const { picture, events, ready, ratio } = usePicture(pictures)
 
   return (
     <>
-      <div className={`gc-content ${full ? 'gc-full' : ''}`}>
-        <div className="gc-art">
+      <div className={`gc-content ${full ? 'gc-full' : ''} ${full && unfolding ? 'gc-unfolding' : ''}`}>
+        <div className="gc-art" style={ratioOf(ratio)}>
           {picture && (
             <img
               src={picture}
@@ -50,32 +86,17 @@ export default function CardFace({ card, copyId, level, vintage, still }: {
             />
           )}
         </div>
-        <div className="gc-info">
-          {!full && <div className="gc-mark" aria-hidden="true">LTCL</div>}
-          <div className="gc-name" style={{ fontSize: `calc(${nameSize} * var(--u))` }}>{level.name}</div>
-          <div className="gc-meta">
-            {song && <div>♪ {song}</div>}
-            {byline && <div>{byline}</div>}
-          </div>
-          {!full && level.description && <div className="gc-desc">{level.description}</div>}
-          <div className="gc-ids" style={full ? { marginTop: 'calc(12 * var(--u))' } : undefined}>
-            {types && <div>{types}</div>}
-            {!full && <div>ID {level.levelId}</div>}
-            {copyId && <div className="gc-code">{copyId}</div>}
-          </div>
-        </div>
+        <Info card={card} copyId={copyId} level={level} full={full} />
       </div>
+      {full && unfolding && <Leaving card={card} copyId={copyId} level={level} picture={picture} />}
 
       {card.types.map((t) => {
         const Effect = EFFECTS[t]
-        return Effect ? <Effect key={t} image={picture} seed={level.levelId} /> : null
+        return Effect ? <Effect key={t} image={picture} ratio={ratio} seed={level.levelId} /> : null
       })}
 
-      {!full && (
-        <div className="gc-place">{level.placement ? `#${level.placement}` : '–'}</div>
-      )}
+      {!full && <Place level={level} />}
       <Stars n={RARITIES.findIndex((r) => r.id === card.rarity) + 1} />
-      {vintage && <div className="gc-vintage">{txt.vintage}</div>}
     </>
   )
 }

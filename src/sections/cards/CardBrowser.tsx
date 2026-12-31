@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef } from './rules'
+import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
-import { hasCopy, isVintage, poolOf, setFavorite, type CardLevel, type Stack } from './data'
+import { hasCopy, isVintage, partingOrder, poolOf, setFavorite, shownCopy, type CardLevel, type Stack } from './data'
 import { errorText, txt } from './text'
 import { Button, Select, Stepper, inputCls, panelCls } from './ui'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 import FilterList from './FilterList'
 import SellPicked from './SellPicked'
+import { SignedTag } from './Marks'
 import TypeDots from './TypeDots'
 import { TYPE_COLOURS } from './effects'
 
@@ -27,7 +28,7 @@ const rarityRank = (id: string) => RARITIES.findIndex((r) => r.id === id)
 
 const SHOW: Record<string, string> = {
   all: txt.showAll, owned: txt.showOwned, missing: txt.showMissing,
-  duplicates: txt.showDuplicates, favorites: txt.showFavorites, vintage: txt.vintageOnly,
+  duplicates: txt.showDuplicates, favorites: txt.showFavorites, vintage: txt.vintageOnly, signed: txt.showSigned,
 }
 // Each order compares two tiles; cards the player doesn't have go last in the
 // ones that only make sense for owned cards.
@@ -79,15 +80,16 @@ function PickTile({ stack, level, n, onToggle, onFewer, onMore }: {
   onFewer: (stack: Stack) => void
   onMore: (stack: Stack) => void
 }) {
+  const shown = shownCopy(stack)
   return (
     <div className={`relative rounded-xl p-1 -m-1 ${n ? 'bg-violet-600/40 ring-2 ring-violet-500' : 'hover:bg-neutral-800'}`}>
       <button type="button" aria-pressed={n > 0} onClick={() => onToggle(stack, n)} className="block w-full rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
-        <CardView card={stack} copyId={stack.copies[0].id} level={level} />
+        <CardView card={stack} copyId={shown.id} signed={shown.signed} level={level} />
       </button>
       <div className="flex items-center gap-2 px-1 mt-2 h-5 text-xs text-neutral-400">
         {n > 0 && stack.count > 1
           ? <Stepper n={n} max={stack.count} onFewer={() => onFewer(stack)} onMore={() => onMore(stack)} />
-          : <><span className="text-white font-bold">×{stack.count}</span><TypeDots types={stack.types} /></>}
+          : <><span className="text-white font-bold">×{stack.count}</span><TypeDots types={stack.types} /><SignedTag signed={shown.signed} level={level} /></>}
       </div>
       <FavoriteStar stack={stack} ownerUid={undefined} onError={() => {}} />
     </div>
@@ -123,9 +125,9 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
     const ids = new Set(stacks.flatMap((s) => s.copies.map((c) => c.id)))
     return (pickedBefore ?? []).filter((p) => ids.has(p.id))
   }, [pickedBefore, stacks])
-  // The newest copies go first, so that the oldest stays.
+  // The newest copies go first, so that the oldest stays, and signed ones last.
   function pickOne(s: Stack) {
-    const next = s.copies.filter((c) => !picked.some((p) => p.id === c.id)).pop()
+    const next = partingOrder(s.copies).find((c) => !picked.some((p) => p.id === c.id))
     if (next) onPick([...picked, { key: s.key, id: next.id }])
   }
   function unpickOne(s: Stack) {
@@ -171,7 +173,8 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           show === 'duplicates' ? s.count > 1
             : show === 'favorites' ? s.favorite
               : show === 'vintage' ? isVintage(s, level)
-                : true)
+                : show === 'signed' ? s.copies.some((c) => c.signed)
+                  : true)
         .sort(best)
       if (matching.length && show !== 'missing') {
         const shown = group === 'levels' ? matching.slice(0, 1) : matching
@@ -185,7 +188,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       if (canMiss && owned.length === 0 && level.onList && level.rarity) {
         // Shown as the first chosen type that the level can have.
         const type = !types.length || types.includes(NO_TYPE) ? undefined
-          : CARD_TYPES.find((t) => types.includes(t.id) && (!t.needsAnimation || level.animation))
+          : CARD_TYPES.find((t) => types.includes(t.id) && (!t.needsAnimation || hasSpecialCard(level)))
         const card = { levelId: level.levelId, rarity: level.rarity, types: type ? [type.id] : [] }
         if (fits(card)) out.push({ key: `${level.levelId}`, level, card, stack: null, others: 0 })
       }
@@ -258,12 +261,13 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
                   onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card })}
                   className="w-full flex flex-col gap-2 text-left rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                 >
-                  <CardView card={tile.card} copyId={tile.stack?.copies[0].id} level={tile.level} missing={!tile.stack} />
+                  <CardView card={tile.card} copyId={tile.stack ? shownCopy(tile.stack).id : undefined} signed={tile.stack ? shownCopy(tile.stack).signed : undefined} level={tile.level} missing={!tile.stack} />
                   <span className="flex items-center gap-2 px-1 text-xs text-neutral-400 h-4 w-full">
                     {tile.stack ? (
                       <>
                         <span className="text-white font-bold">×{tile.stack.count}</span>
                         <TypeDots types={tile.card.types} />
+                        <SignedTag signed={shownCopy(tile.stack).signed} level={tile.level} />
                         {tile.others > 0 && <span className="ml-auto truncate">{txt.moreVersions(tile.others)}</span>}
                       </>
                     ) : txt.notOwned}

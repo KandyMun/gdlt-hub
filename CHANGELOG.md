@@ -1,5 +1,40 @@
 # Changelog
 
+## [v0.8.3] - 2026-12-31
+
+### Pridėta
+- „Dirbtuvės“ — naujas puslapis pakelių skiltyje, kuriame kiekvienas gali sukurti specialią kortą pasirinktam lygiui: su savo paveikslėliais, GIF ar video, laisvu išdėstymu, tekstais ir nuosavais shaderiais. Elementus galima sukioti, centruoti ir lygiuoti pagal kortą arba kitus elementus.
+- Specialiai kortai galima sukurti ir nuosavą rėmelį: pasirinkti storį, spalvas, švytėjimą ir judantį efektą arba nupiešti jį savo shaderiu.
+- Specialios kortos tekstams galima įkelti savo šriftą.
+- Autografai: lygio kūrėjai ir verifier „Dirbtuvėse“ gali įkelti savo autografą ir laisvai padėti jį ant specialios arba pilnos savo lygio kortos. Patvirtinus, autografą gauna ribotas skaičius pirmų ištrauktų kortų, ir kiekviena turi savo numerį. Autografas gali būti ir animuotas: GIF, judantis PNG ar WebP arba video.
+- Autografas lieka ant kortos visam laikui, taip pat ir po mainų. Kolekcijoje kortas su autografu galima atfiltruoti, o parduodant dublikatus jos paliekamos.
+- Kortos lange matosi, kieno autografas ant jos uždėtas, koks jos numeris ir kiek tokių kortų dar liko pakeliuose.
+- Pagrindiniame puslapyje sukasi juosta su kortomis, kurių su autografu dar galima ištraukti, ir kiek jų liko.
+- „Dirbtuvėse“ specialios kortos, lygio nuotraukos ir autografai aiškiai atskirti.
+- Kiekvienam specialios kortos elementui galima uždėti efektų: trikdžiai (glitch), judantis gradientas, vaivorykštė, blizgesys, švytėjimas, ugnis, holograma ir kiti. Juos galima derinti tarpusavyje arba parašyti savo, o stiprumą įvesti ranka ir didesnį, nei leidžia slankiklis.
+- Kuriant kortą efektus galima sustabdyti arba paslėpti, kad netrukdytų dėlioti elementų.
+- Kortą galima išsaugoti kaip juodraštį, pasidalinti jos nuoroda ir pateikti peržiūrai. Patvirtintos kortos pradeda kristi iš pakelių.
+- Specialios kortos lange rodoma, kas ją sukūrė.
+- „Dirbtuvėse“ galima įkelti ir nuotraukas paprastoms bei pilnoms lygio kortoms. Prie kiekvienos versijos nurodyta, kokio formato nuotraukos reikia, ir iš karto matoma, kaip ji atrodys.
+- Pilnos kortos gali turėti atskirą, stačią nuotrauką.
+- Atvertus kortą, jos tipai ir autografas uždedami vienas po kito, kad matytųsi, kaip korta keičiasi.
+- Ištraukus pilną kortą, jos apačia nuslenka, o nuotrauka užpildo visą kortą.
+- Po atversta korta rodoma tikimybė ją ištraukti, kuri keičiasi su kiekvienu uždėtu tipu. Virš jos surašyti visi gauti tipai.
+- Ištraukus specialią kortą, parodoma atskira animacija per visą ekraną. Ją galima praleisti.
+- Fono muzika: ją galima įjungti, išjungti ir pasirinkti garsumą viršutinėje juostoje. Pasirinkimas įsimenamas.
+- Garso efektai atidarant pakelius ir parduodant kortas. Jų garsumą galima keisti ten pat, kur ir muzikos.
+- Specialiai kortai ir autografui „Dirbtuvėse“ galima įkelti savo garso takelį. Jis skamba ištraukus tokią kortą, o fono muzika tuo metu nutyla.
+- Specialiai kortai „Dirbtuvėse“ galima įkelti savo video arba GIF, kuris ištraukus kortą užpildo visą ekraną. Kompiuteriui ir telefonui galima įkelti atskiras versijas, o garsą imti iš video arba iš savo takelio. Kūrėjas nustato, kada iš video pasirodo korta, ir gali viską iš anksto pasižiūrėti per visą ekraną.
+- Atidarius pakelius galima parduoti tik gautus dublikatus.
+- Parduodant kortas rodoma, kiek pasikeis kolekcijos taškai.
+- Mainuose kortas galima rikiuoti pagal taškus.
+
+### Pakeista
+- Praleidus pakelio animaciją, likusios kortos atverčiamos viena po kitos vis greičiau, kol pasitaiko retesnė. Prie retesnių naujų kortų sustojama ilgiau, o ypatingiausios parodomos su visa animacija ir palaukia paspaudimo. Tik tada parodomas visų kortų sąrašas.
+- Mainuose pirmiausia rodomos daugiausiai taškų vertos kortos.
+- Atidarant kelis pakelius, po paskutinės pakelio kortos užtenka vieno paspaudimo, kad atsidarytų kitas pakelis.
+- Atidarant kelis pakelius, visų pakelių po pirmojo atplėšimo animacija greitesnė.
+
 ## [v0.8.2.1] - 2026-12-31
 
 ### Pakeista

@@ -27,6 +27,7 @@ export default function CardsNav() {
         )}
       </NavLink>
       <NavLink to="/packs/rarest" className={navClass}>{txt.navRarest}</NavLink>
+      <NavLink to="/packs/workshop" className={navClass}>{txt.navWorkshop}</NavLink>
       <NavLink to="/packs/collectors" className={navClass}>{txt.navCollectors}</NavLink>
       {canManage && <NavLink to="/packs/admin" className={navClass}>{txt.navAdmin}</NavLink>}
     </>

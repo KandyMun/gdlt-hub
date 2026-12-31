@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import HoloLight from './HoloLight'
 
 // The look of each card type, by the type's id in functions/src/cards/rules.ts.
@@ -10,15 +10,19 @@ import HoloLight from './HoloLight'
 
 interface EffectProps {
   image: string | undefined // the picture currently shown on the card
+  ratio?: number // its width / height
   seed: number // the same for every card of a level, for effects with a random pattern
 }
+
+// For the pictures of a card that turns into a full one ("Unfolding" in card.css).
+export const ratioOf = (ratio?: number) => (ratio ? { '--ratio': ratio } as CSSProperties : undefined)
 
 export const EFFECTS: Record<string, (p: EffectProps) => ReactNode> = {
   foil: () => <div className="fx fx-foil" />,
   holo: ({ seed }) => <HoloLight seed={seed} />, // its settings are in that file
-  lenticular: ({ image }) => (
+  lenticular: ({ image, ratio }) => (
     <div className="fx fx-lenticular">
-      {image && <div className="fx-lenticular-art"><img src={image} alt="" loading="lazy" /></div>}
+      {image && <div className="fx-lenticular-art" style={ratioOf(ratio)}><img src={image} alt="" loading="lazy" /></div>}
     </div>
   ),
   shiny: () => <div className="fx fx-shiny" />,

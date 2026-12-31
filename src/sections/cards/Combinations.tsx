@@ -1,4 +1,4 @@
-import { CARD_TYPES, RARITIES, cardKey, cleanTypes, type CardId } from './rules'
+import { CARD_TYPES, RARITIES, cardKey, cleanTypes, hasSpecialCard, type CardId } from './rules'
 import { typeNames, type CardLevel, type Stack } from './data'
 import { signOf } from './effects'
 import { txt } from './text'
@@ -22,7 +22,7 @@ export default function Combinations({ level, rarity, stacks, chosen, onChoose }
   onChoose: (card: CardId) => void
 }) {
   const owned = new Set(stacks.map((s) => s.key))
-  const cards = combinations(!!level.animation).map((types): CardId => ({ levelId: level.levelId, rarity, types: cleanTypes(types) }))
+  const cards = combinations(hasSpecialCard(level)).map((types): CardId => ({ levelId: level.levelId, rarity, types: cleanTypes(types) }))
   const listed = new Set(cards.map(cardKey))
   // Owned cards with an earlier rarity of the level, or a type it can no longer have.
   const older = stacks.filter((s) => !listed.has(s.key)).map((s): CardId => ({ levelId: s.levelId, rarity: s.rarity, types: s.types }))

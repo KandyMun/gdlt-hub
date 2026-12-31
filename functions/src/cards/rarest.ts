@@ -1,7 +1,7 @@
 import { onCall } from 'firebase-functions/v2/https'
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { db } from '../firebase'
-import { CARDS_REGION, exactChance, isRarity, parseCardKey, readSettings, type Copy, type PoolCard } from './rules'
+import { CARDS_REGION, exactChance, hasSpecialCard, isRarity, parseCardKey, readSettings, type Copy, type PoolCard } from './rules'
 import { settingsRef } from './store'
 
 // Different cards of every rarity with every combination of types. The site filters them by
@@ -52,7 +52,7 @@ async function findRarest(): Promise<Rarest> {
   const listed = new Set(levels.docs.map((d) => d.id))
   const pool: PoolCard[] = defs.docs
     .filter((d) => listed.has(d.id) && isRarity(d.data().rarity))
-    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: !!d.data().animation }))
+    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: hasSpecialCard(d.data()) }))
   const names: Rarest['players'] = players.docs.map((d) => [d.id, String(d.data().username ?? '')])
   const owned = await ownedCards(players.docs)
 

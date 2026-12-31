@@ -33,6 +33,7 @@ export const txt = {
   navPacks: 'Pakeliai',
   navTrades: 'Mainai',
   navRarest: 'Kortų paieška',
+  navWorkshop: 'Dirbtuvės',
   navCollectors: 'Kolekcionieriai',
   navAdmin: 'Administravimas',
   signIn: 'Prisijunk, kad galėtum rinkti kortas.',
@@ -55,6 +56,7 @@ export const txt = {
   clear: 'Išvalyti',
   noType: 'Be tipo',
   vintageOnly: 'Vintažinės',
+  showSigned: 'Su autografu',
   sortPlacement: 'Pagal vietą LTCL',
   sortNewest: 'Naujausiai gautos',
   sortOldest: 'Seniausiai gautos',
@@ -84,9 +86,10 @@ export const txt = {
   pickedGone: (n: number) => `Kolekcijoje nebeliks ${plural(n, 'kortos', 'kortų', 'kortų')}, nes parduodamos visos turimos kopijos.`,
   pickedFavorites: 'Tarp pasirinktų yra žvaigždute pažymėtų kortų.',
   pickedVintage: 'Tarp pasirinktų yra vintažinių kortų. Jų su tokiu retumu iš pakelių nebeištrauksi.',
+  pickedSigned: 'Tarp pasirinktų yra kortų su autografu. Jų skaičius ribotas ir pardavus jos dingsta visam laikui.',
   sellDuplicatesNotes: [
     ['Parduodamos', 'pasikartojančios tos pačios versijos kortos.'],
-    ['Paliekamos', 'po vieną seniausiai gautą kiekvienos versijos kortą, visos pažymėtos žvaigždute ir visos vintažinės.'],
+    ['Paliekamos', 'po vieną seniausiai gautą kiekvienos versijos kortą, visos pažymėtos žvaigždute, su autografu ir vintažinės.'],
   ],
 
   // Card details
@@ -121,6 +124,16 @@ export const txt = {
   vintage: 'Vintažinė',
   vintageNote: 'Vintažinė korta: gauta, kai lygio retumas buvo kitoks.',
 
+  // Autographs
+  signed: 'Su autografu',
+  signedTitle: (number: string) => `Korta su autografu, ${number}`,
+  signedBy: 'Autografas:', // …the name
+  signedStrip: 'Kortos su autografu',
+  signedStripLeft: (n: number) => `Liko ${n}`,
+  signedStripOf: (left: number, run: number) => `Liko ${left} iš ${run}`,
+  signedLeft: (left: number, run: number) => `Pakeliuose dar yra ${left} iš ${run} su autografu:`, // …the name
+  signedGone: 'Ši kopija turi autografą. Tokių kortų skaičius ribotas, todėl ji dings visam laikui.',
+
   // Packs
   open: 'Atidaryti',
   openAgain: 'Atidaryti dar vieną',
@@ -135,6 +148,9 @@ export const txt = {
   packOf: (n: number, of: number) => `Pakelis ${n} / ${of}`,
   skipPack: 'Praleisti pakelį',
   skipPacks: 'Praleisti visus',
+  hurry: 'Toliau',
+  specialShow: 'Speciali korta',
+  skipShow: 'Praleisti',
   turnFirst: 'Atversti kortą',
   turnHint: 'Paspausk kortą, kad ją atverstum.',
   nextCard: 'Kita korta',
@@ -153,6 +169,10 @@ export const txt = {
   sellPulled: 'Parduoti visas',
   sellPulledConfirm: (n: number) => `Tikrai parduoti ${n === 1 ? '' : 'visas '}${cardsAcc(n)} už`, // …the amount and a question mark
   sellPulledNew: (n: number) => `Tarp jų ${plural(n, 'nauja', 'naujos', 'naujų')}.`,
+  sellPulledRest: 'Parduoti likusias',
+  sellPulledExtra: (n: number) => `Tikrai parduoti ${plural(n, 'dublikatą', 'dublikatus', 'dublikatų')} už`, // …the amount and a question mark
+  sellPulledKept: 'Naujos kortos ir anksčiau turėtos kopijos liks tau.',
+  sellPulledSigned: 'Kortos su autografu liks tau.',
   selling: 'Parduodama…',
   soldFor: 'Parduota už', // …the amount
   notEnough: 'Šiam pakeliui dar trūksta urvų.',
@@ -179,6 +199,8 @@ export const txt = {
   otherLacks: 'Kurių kitas neturi',
   youLack: 'Kurių tu neturi',
   anyRarity: 'Visi retumai',
+  orderPointsDown: 'Taškai mažėjančiai',
+  orderPointsUp: 'Taškai didėjančiai',
   orderRarityUp: 'Retumas didėjančiai',
   orderRarityDown: 'Retumas mažėjančiai',
   orderTypeUp: 'Tipai nuo dažniausių',
@@ -223,6 +245,7 @@ export const txt = {
   findWhoNote: 'Visos šios kortos versijos, kurias turi žaidėjai, nuo sunkiausiai ištraukiamos.',
   findNobody: 'Tokios kortos niekas neturi.',
   collectionPoints: 'Kolekcijos taškai',
+  pointsAfterSale: 'Kolekcijos taškai po pardavimo',
 
   // Collectors
   collectorsTitle: 'Kolekcionieriai',
@@ -246,7 +269,10 @@ export const txt = {
   player: 'Žaidėjas',
   chooseMe: 'Pasirinkti save',
   seeCollection: 'Peržiūrėti kolekciją',
-  previewHint: 'Pažiūrėk, kaip atsidaro pakelis. Kortos netikros: urvai neišleidžiami, o kolekcija nesikeičia. Retumai ir tipai parenkami pagal tikras tikimybes.',
+  previewHint: 'Pažiūrėk, kaip atsidaro pakelis. Kortos netikros: urvai neišleidžiami, o kolekcija nesikeičia. Retumai parenkami pagal tikras tikimybes, o tipus gali padažninti, kad greičiau pamatytum visus.',
+  previewTypes: 'Tipai',
+  previewReal: 'Tikri šansai',
+  previewOften: 'Padidinti šansai',
   previewPlain: 'Paprastas atidarymas',
   previewRoulette: 'Ruletė',
   previewMany: (n: number) => `${n} pakeliai iš karto`,
@@ -276,10 +302,13 @@ export const txt = {
   saving: 'Saugoma…',
   saved: 'Išsaugota.',
   confirm: 'Patvirtinti',
-  image: 'Kortos nuotrauka',
-  imageHint: 'Jei neįkelta, naudojama lygio nuotrauka iš LTCL.',
+  image: 'Paprastos kortos nuotrauka',
+  imageHint: 'Gulsčia, 1320×740 arba 16:9. Jei neįkelta, naudojama lygio nuotrauka iš LTCL.',
+  imageFull: 'Pilnos kortos nuotrauka',
+  imageFullHint: 'Stačia, 1320×1848 (5:7). Jei neįkelta, naudojama paprastos kortos nuotrauka.',
   animation: 'Specialios kortos animacija',
-  animationHint: 'GIF iki 15 MB, geriausia 660×924. Kol jos nėra, šio lygio speciali korta neegzistuoja.',
+  animationHint: 'GIF iki 15 MB, geriausia 660×924. Naudojama tik tada, kai lygis neturi dirbtuvėse sukurtos specialios kortos.',
+  design: 'dizainas',
   upload: 'Įkelti',
   uploading: 'Įkeliama…',
   remove: 'Pašalinti',
@@ -287,6 +316,7 @@ export const txt = {
   releaseDate: 'Išleidimo data',
   description: 'Trumpas aprašymas',
   preview: 'Peržiūra',
+  designBy: 'Kortos autorius:',
 
   // Settings
   settingsOnlyAdmin: 'Nustatymus gali keisti tik svetainės administratorius.',
@@ -337,7 +367,36 @@ const errors: Record<string, string> = {
   'bad-description': 'Aprašymas per ilgas (iki 300 simbolių).',
   'bad-releaseDate': 'Netinkama data.',
   'too-large': 'Failas per didelis (iki 15 MB).',
-  type: 'Tinka tik paveikslėliai.',
+  type: 'Tinka tik JPG, PNG, WebP, AVIF arba GIF paveikslėlis.',
+  'too-many-files': 'Per dieną galima įkelti iki 50 failų. Pabandyk rytoj.',
+  'type-font': 'Šio failo naršyklė neatpažino kaip šrifto. Tinka TTF, OTF, WOFF ir WOFF2. Jei parsisiuntei ZIP, pirma jį išskleisk.',
+  'too-large-font': 'Šrifto failas per didelis (iki 2 MB).',
+  'type-clip': 'Tinka tik GIF ir MP4 video su H.264 vaizdu: juos rodo visi telefonai ir kompiuteriai.',
+  'too-large-clip': 'Failas per didelis (iki 8 MB). Sumažink kokybę arba sutrumpink. GIF gerokai sumažėja išsaugotas kaip MP4.',
+  'big-clip': 'Raiška per didelė: ilgesnė kraštinė gali būti iki 1920 taškų.',
+  'long-clip': 'Animacija per ilga (iki 15 sekundžių).',
+  'still-clip': 'Šis GIF nejuda. Įkelk judantį GIF arba MP4 video.',
+  'type-sound': 'Šio failo naršyklė neatpažino kaip garso. Tinka MP3, OGG, WAV ir M4A.',
+  'too-large-sound': 'Garso failas per didelis (iki 2 MB). Išsaugok jį kaip MP3 arba OGG.',
+  'long-sound': 'Garso takelis per ilgas (iki 30 sekundžių).',
+  'type-video': 'Tinka paveikslėliai, GIF ir MP4 arba WebM video.',
+  'no-design': 'Tokio dizaino nėra.',
+  'bad-design': 'Dizainas netinkamas arba per didelis.',
+  'type-mark': 'Šio failo naršyklė nerodo. Tinka PNG, WebP, GIF, JPG nuotrauka arba MP4, WebM video.',
+  'type-still': 'Tinka tik JPG, PNG arba WebP nuotrauka.',
+  'no-pictures': 'Pirma įkelk bent vieną nuotrauką.',
+  'empty-design': 'Kortoje nėra nė vieno matomo sluoksnio.',
+  'not-yours': 'Tai ne tavo dizainas.',
+  'no-level': 'Šio lygio LTCL sąraše nebėra.',
+  'too-many-designs': 'Jau turi 30 darbų. Ištrink nebereikalingus.',
+  'design-changed': 'Dizainas per tą laiką pasikeitė. Peržiūrėk jį dar kartą.',
+  'own-design': 'Savo darbo patvirtinti negali. Tai turi padaryti kitas administratorius arba LTCL moderatorius.',
+  'no-autograph': 'Pirma įkelk savo autografą.',
+  'empty-picture': 'Šioje nuotraukoje nieko nesimato: ji visa permatoma.',
+  'not-your-level': 'Autografą dėti gali tik lygio kūrėjai ir verifier. Jei tai tu, paprašyk administracijos LTCL sąraše įrašyti tavo svetainės vardą.',
+  'autograph-final': 'Patvirtinto autografo keisti nebegalima.',
+  'no-special': 'Šis lygis dar neturi patvirtintos specialios kortos.',
+  'design-used': 'Šis darbas naudojamas kortose. Pirma jį iš ten turi išimti administracija.',
 }
 
 export function errorText(e: unknown): string {

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { CARD_TYPES, RARITIES, TRADE_MAX, cardPoints, typeMultiplier, type CardSettings, type CopyRef } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
-import { hasCopy, type CardLevel, type Stack } from './data'
+import { hasCopy, partingOrder, shownCopy, type CardLevel, type Stack } from './data'
 import { txt } from './text'
 import { Button, Select, Stepper, inputCls } from './ui'
 import CardView from './CardView'
+import { SignedTag } from './Marks'
 import TypeDots from './TypeDots'
 
 // Choosing the cards of a trade: the collections of both players next to each other, each
@@ -26,6 +27,7 @@ const NO_TYPE = 'none'
 
 // The orders of the cards, each from the lowest; `Down` turns one around.
 const ORDERS: [value: string, label: string][] = [
+  ['pointsDown', txt.orderPointsDown], ['pointsUp', txt.orderPointsUp],
   ['rarityUp', txt.orderRarityUp], ['rarityDown', txt.orderRarityDown],
   ['typeUp', txt.orderTypeUp], ['typeDown', txt.orderTypeDown],
 ]
@@ -55,15 +57,15 @@ function Side({ side, other, levels, settings }: {
   const [search, setSearch] = useState('')
   const [rarity, setRarity] = useState(ANY)
   const [types, setTypes] = useState<string[]>([]) // a card has to have all of them
-  const [order, setOrder] = useState('rarityUp')
+  const [order, setOrder] = useState('pointsDown')
   const [duplicates, setDuplicates] = useState(false)
   const [lacking, setLacking] = useState(false)
   const theirs = useMemo(() => new Set(other.map((s) => s.key)), [other])
   const q = search.trim().toLowerCase()
 
-  const byType = order.startsWith('type')
   const way = order.endsWith('Down') ? -1 : 1
-  const kind = (s: Stack) => (byType ? typeMultiplier(settings, s.types) : rank(s))
+  // Cards that are equal by this are put in order of their points.
+  const kind = (s: Stack) => (order.startsWith('type') ? typeMultiplier(settings, s.types) : order.startsWith('rarity') ? rank(s) : 0)
   const shown = side.stacks
     .filter((s) => {
       const level = levels.get(s.levelId)
@@ -136,11 +138,11 @@ function SideCards({ side, shown, levels, settings, q }: {
   const chosen = useMemo(() => new Set(picked.map((p) => p.id)), [picked])
 
   // The next copy to give: the one searched for by its id, otherwise the newest, so that
-  // the oldest stays with its owner.
+  // the oldest stays with its owner; signed ones last.
   function add(s: Stack) {
-    const free = s.copies.filter((c) => !chosen.has(c.id)).reverse()
+    const free = partingOrder(s.copies).filter((c) => !chosen.has(c.id))
     const next = free.find((c) => hasCopy({ ...s, copies: [c] }, q)) ?? free[0]
-    if (next && !full) onPick([...picked, { key: s.key, id: next.id }])
+    if (next && !full) onPick([...picked, { key: s.key, id: next.id, signed: next.signed }])
   }
   function removeOne(s: Stack) {
     const last = picked.filter((p) => p.key === s.key).pop()
@@ -170,14 +172,14 @@ function SideCards({ side, shown, levels, settings, q }: {
                 onClick={() => (n ? onPick(picked.filter((p) => p.key !== s.key)) : add(s))}
                 className="block w-full"
               >
-                <CardView card={s} copyId={s.copies[0].id} level={levels.get(s.levelId)!} />
+                <CardView card={s} copyId={shownCopy(s).id} signed={shownCopy(s).signed} level={levels.get(s.levelId)!} />
               </button>
               <p title={txt.valueTitle} className="mt-1 text-xs leading-tight text-neutral-200">{txt.valueOf(cardPoints(settings, s))}</p>
               <div className="flex flex-wrap items-center gap-1 mt-1 min-h-5 text-xs text-neutral-400">
                 {n > 0 && s.count > 1 ? (
                   <Stepper n={n} max={s.count} full={full} onFewer={() => removeOne(s)} onMore={() => add(s)} />
                 ) : (
-                  <><span className="text-white font-bold">×{s.count}</span><TypeDots types={s.types} /></>
+                  <><span className="text-white font-bold">×{s.count}</span><TypeDots types={s.types} /><SignedTag signed={shownCopy(s).signed} level={levels.get(s.levelId)!} /></>
                 )}
               </div>
             </div>

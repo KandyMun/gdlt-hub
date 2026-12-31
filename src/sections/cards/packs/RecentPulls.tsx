@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { RARITIES } from '../rules'
 import { typeNames, useStacks, type CardLevel } from '../data'
+import { SignedTag } from '../Marks'
 import { txt } from '../text'
 
 const SHOWN = 5
@@ -32,7 +33,8 @@ export default function RecentPulls({ uid, levels, paused }: {
       <h2 className="text-neutral-400 text-xs font-bold uppercase tracking-wider">{txt.recent}</h2>
       {loaded && shown.length === 0 && <p className="text-neutral-500 text-sm mt-2">{txt.recentNone}</p>}
       <ul className="mt-2 flex flex-col">
-        {shown.map(({ id, card }) => {
+        {shown.map(({ id, card, signed }) => {
+          const level = levels.get(card.levelId)
           const rarity = RARITIES.find((r) => r.id === card.rarity)
           return (
             <li key={id} className="flex items-center gap-3 py-2 border-t border-neutral-800/70 text-sm">
@@ -43,7 +45,8 @@ export default function RecentPulls({ uid, levels, paused }: {
                 className="size-3 shrink-0 rounded-full"
                 style={{ background: rarity?.color }}
               />
-              <span className="text-white font-medium truncate">{levels.get(card.levelId)?.name ?? card.levelId}</span>
+              <span className="text-white font-medium truncate">{level?.name ?? card.levelId}</span>
+              {level && <SignedTag signed={signed} level={level} className="text-xs" />}
               <span className="ml-auto text-neutral-400 text-xs text-right">{typeNames(card.types)}</span>
             </li>
           )

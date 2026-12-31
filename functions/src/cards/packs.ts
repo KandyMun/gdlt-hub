@@ -1,7 +1,9 @@
 import { randomInt } from 'crypto'
+import type { Transaction } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
-import { CARDS_REGION, OPEN_MAX, cardKey, drawCard, isRarity, readSettings, type CardId, type PoolCard } from './rules'
+import { CARDS_REGION, OPEN_MAX, cardKey, drawCard, hasSpecialCard, isRarity, readSettings, type CardId, type PoolCard } from './rules'
+import { loadAutographs, mayBeSigned } from './autographs'
 import { Collection, cardRef, getCaller, loadSettings, newCopyId, refuse, settingsRef } from './store'
 
 const RANGE = 2 ** 47
@@ -17,6 +19,7 @@ interface LevelDoc {
 interface Drawn {
   cards: CardId[]
   keys: string[]
+  signable: number[] // levels some of whose drawn cards may be signed
   remember: () => Promise<void> // to be called once the cards are given out
 }
 
@@ -28,7 +31,7 @@ export async function drawPacks(count: number): Promise<Drawn> {
   const settings = readSettings(settingsDoc.data())
   let pool: PoolCard[] = defs.docs
     .filter((d) => isRarity(d.data().rarity))
-    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: !!d.data().animation }))
+    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: hasSpecialCard(d.data()) }))
 
   // Draw, then check that the drawn levels are still on the LTCL. A level that
   // was removed from the list leaves the pool and its place is drawn again.
@@ -72,19 +75,26 @@ export async function drawPacks(count: number): Promise<Drawn> {
     }
     if (changed) await writer.commit()
   }
-  return { cards: drawn, keys: drawn.map(cardKey), remember }
+  const autographs = new Map(defs.docs.map((d) => [Number(d.id), d.data().autographs]))
+  const signable = drawn.filter((c) => mayBeSigned(c, autographs.get(c.levelId))).map((c) => c.levelId)
+  return { cards: drawn, keys: drawn.map(cardKey), signable, remember }
 }
 
-// Puts drawn cards into a loaded collection as `count` opened packs.
-export function addDrawn(mine: Collection, { cards, keys }: Drawn, count: number, now: number) {
+// Puts drawn cards into a loaded collection as `count` opened packs. It still reads, so it goes
+// before anything the transaction writes.
+export async function addDrawn(tx: Transaction, mine: Collection, { cards, keys, signable }: Drawn, count: number, now: number) {
+  const autographs = await loadAutographs(tx, signable)
   mine.openedPacks(count)
-  return cards.map((card, i) => {
+  const added = cards.map((card, i) => {
     const isNew = mine.count(keys[i]) === 0
     const isNewLevel = mine.copiesOfLevel(card.levelId) === 0
     const id = newCopyId()
-    mine.add(keys[i], { id, at: now, drawnAt: now })
-    return { ...card, key: keys[i], id, isNew, isNewLevel }
+    const signed = autographs.sign(card)
+    mine.add(keys[i], { id, at: now, drawnAt: now, ...(signed && { signed }) })
+    return { ...card, key: keys[i], id, isNew, isNewLevel, ...(signed && { signed }) }
   })
+  autographs.save()
+  return added
 }
 
 /**
@@ -106,7 +116,7 @@ export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => 
     const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), drawn.keys, now)
     mine.pay(mine.settings.packPrice * count)
     const before = mine.points
-    const cards = addDrawn(mine, drawn, count, now)
+    const cards = await addDrawn(tx, mine, drawn, count, now)
     mine.save()
     return { cards, balance: mine.balance, points: { before, after: mine.points } }
   })

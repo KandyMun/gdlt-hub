@@ -11,6 +11,7 @@ import {
 import { cardsN, errorText, txt } from './text'
 import { Button, panelCls } from './ui'
 import CardView from './CardView'
+import { SignedTag } from './Marks'
 import PlayerSearch from './PlayerSearch'
 import TradeCards from './TradeCards'
 import { PendingTradePoints, TradePoints } from './TradePoints'
@@ -40,14 +41,15 @@ function CardRow({ items, levels, mark, onRemove }: { items: CopyRef[]; levels: 
   if (items.length === 0) return <p className="text-neutral-600 text-sm py-2">{txt.tradeEmptySide}</p>
   return (
     <div className="flex flex-wrap gap-3">
-      {items.map(({ key, id }) => {
+      {items.map(({ key, id, signed }) => {
         const card = parseCardKey(key)
         const level = card && levels.get(card.levelId)
         if (!card || !level) return null
         const [text, colour] = mark?.(key) ?? []
         return (
           <div key={id} className="w-24 text-center">
-            <CardView card={card} copyId={id} level={level} />
+            <CardView card={card} copyId={id} signed={signed} level={level} />
+            <SignedTag signed={signed} level={level} className="text-xs mt-1" />
             <p title={txt.valueTitle} className="text-xs leading-tight mt-1 text-white font-semibold">{txt.valueOf(cardPoints(settings, card))}</p>
             {text && <p className={`text-xs leading-tight mt-1 ${colour}`}>{text}</p>}
             <div className="text-[10px] mt-1 text-neutral-400 font-mono whitespace-nowrap">

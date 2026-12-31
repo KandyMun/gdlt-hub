@@ -10,7 +10,8 @@ import {
 // Where the card game keeps its data. Players can read all of this, but only
 // these functions can write it (see "LTCL cards" in firestore.rules).
 //
-//   cards/{levelId}                   what staff set: rarity, picture, texts
+//   cards/{levelId}                   what staff set: rarity, picture, texts; and what they
+//                                     approved (designs.ts), also autographs (autographs.ts)
 //   cardSettings/main                 prices, odds, multipliers
 //   cardPlayers/{uid}                 currency, points, copies per level
 //   cardPlayers/{uid}/stacks/{key}    owned cards; the copies of one card share a
@@ -148,6 +149,14 @@ export class Collection {
 
   has(cards: CopyRef[]): boolean {
     return cards.every((c) => this.stacks.get(c.key)?.copies.some((x) => x.id === c.id))
+  }
+
+  // The same cards with what is known about each copy, for showing them.
+  describe(cards: CopyRef[]): CopyRef[] {
+    return cards.map(({ key, id }) => {
+      const signed = this.stacks.get(key)?.copies.find((c) => c.id === id)?.signed
+      return { key, id, ...(signed && { signed }) }
+    })
   }
 
   add(key: string, ...copies: Copy[]): void {

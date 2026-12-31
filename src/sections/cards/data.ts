@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
+import { getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage'
 import { cardFunctions, db, storage } from '../../shared/firebase'
 import { levelThumbnailUrl } from '../../shared/aredl'
+import { play } from '../../shared/sounds/sounds'
 import { useLtclLevels, type LtclLevel } from '../ltcl/ltclLevels'
 import {
-  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, isRarity, parseCardKey, readSettings,
+  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, hasSpecialCard, isRarity, parseCardKey, readSettings,
   type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard,
 } from './rules'
+import type { Autograph } from './special/design'
 
 // Everything the cards section reads from and sends to Firebase. Reads are live;
 // every change goes through a Cloud Function (functions/src/cards), except for
@@ -16,12 +18,23 @@ import {
 
 // ─── Levels as cards ─────────────────────────────────────────────────────────
 
+// Which design from the workshop a level uses, and whose it is. What a special card looks
+// like is loaded separately (special/).
+export interface MadeBy {
+  designId: string
+  authorName: string
+}
+
 // What staff saved for a level (`cards/{levelId}`).
 interface CardDef {
   levelId: number
   rarity?: string | null
   image?: string | null
+  imageFull?: string | null
   animation?: string | null
+  special?: MadeBy | null
+  pictures?: Partial<Record<'image' | 'imageFull', MadeBy | null>> | null
+  autographs?: Record<string, Autograph>
   songName?: string | null
   releaseDate?: string | null
   description?: string | null
@@ -35,12 +48,17 @@ export interface CardLevel {
   name: string
   publisher: string
   creators: string[]
+  verifier: string
   placement: number | null
   onList: boolean // still on the LTCL
   rarity: string | null // null: not in packs
-  images: string[] // pictures to try, best first
-  customImage: string | null
+  levelImages: string[] // the level's own pictures to try, best first
+  customImage: string | null // chosen for its cards…
+  customFull: string | null // …and for the ones covered by a picture whole
   animation: string | null
+  special: MadeBy | null
+  pictures: CardDef['pictures'] // whose `customImage` and `customFull` are, if made in the workshop
+  autographs: Record<string, Autograph> // approved ones on its cards, by the id of the work
   songName: string | null
   isNong: boolean // plays a song that isn't on Newgrounds
   releaseDate: string | null
@@ -55,23 +73,65 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
     name: base?.name || String(levelId),
     publisher: base?.publisher ?? '',
     creators: level?.creators ?? [],
+    verifier: level?.verifier ?? '',
     placement: level?.placement ?? null,
     onList: !!level,
     rarity: isRarity(def?.rarity) ? def.rarity : null,
-    images: [
-      def?.image,
+    levelImages: [
       base?.thumbnail,
       levelThumbnailUrl(levelId),
       youtube && `https://i.ytimg.com/vi/${youtube}/maxresdefault.jpg`,
       youtube && `https://i.ytimg.com/vi/${youtube}/hqdefault.jpg`,
     ].filter((x): x is string => !!x),
     customImage: def?.image ?? null,
+    customFull: def?.imageFull ?? null,
     animation: def?.animation ?? null,
+    special: def?.special ?? null,
+    pictures: def?.pictures ?? null,
+    autographs: def?.autographs ?? {},
     songName: def?.songName ?? null,
     isNong: !!level?.isNong,
     releaseDate: def?.releaseDate ?? null,
     description: def?.description ?? null,
   }
+}
+
+// Autographs that are still in packs, those with the fewest left first.
+export interface Signable { id: string; level: CardLevel; autograph: Autograph; left: number }
+const SIGNABLE_FOR = 5 * 60_000 // how long the same answer is used, milliseconds
+let signable: { at: number; list: Promise<Signable[]> } | null = null
+
+// For pages that need no other cards: it reads only the levels that have autographs, not the
+// whole list, because sorting by a field leaves out everything without it.
+async function loadSignable(): Promise<Signable[]> {
+  const defs = (await getDocs(query(collection(db, 'cards'), orderBy('autographs')))).docs
+    .map((d) => ({ id: d.id, def: d.data() as CardDef, signed: Object.entries((d.data() as CardDef).autographs ?? {}).filter(([, a]) => a.open && a.given < a.run) }))
+    .filter(({ def, signed }) => isRarity(def.rarity) && signed.length > 0)
+  const lists = await Promise.all(defs.map(async ({ id, def, signed }) => {
+    const level = toCardLevel(Number(id), (await getDoc(doc(db, 'levels', id))).data() as LtclLevel | undefined, def)
+    return signed.map(([work, autograph]) => ({ id: work, level, autograph, left: autograph.run - autograph.given }))
+  }))
+  return lists.flat().sort((a, b) => a.left - b.left)
+}
+
+export function useSignable(): Signable[] {
+  const [list, setList] = useState<Signable[]>([])
+  useEffect(() => {
+    let wanted = true
+    if (!signable || Date.now() - signable.at > SIGNABLE_FOR) {
+      signable = { at: Date.now(), list: loadSignable() }
+      signable.list.catch(() => { signable = null })
+    }
+    signable.list.then((all) => { if (wanted) setList(all) }, (e) => console.error('Signed cards:', e))
+    return () => { wanted = false }
+  }, [])
+  return list
+}
+
+// The pictures to try for a card, best first. A card without one of its own shows the other.
+export function imagesOf(l: CardLevel, full = false): string[] {
+  const own = full ? [l.customFull, l.customImage] : [l.customImage]
+  return [...own.filter((x) => x !== null), ...l.levelImages]
 }
 
 // Every LTCL level, plus deleted ones that still exist as cards. Ordered by
@@ -97,7 +157,7 @@ export function useCardLevels() {
 // The cards that can be drawn from packs now, in the form the rules work with.
 export const poolOf = (levels: Map<number, CardLevel>): PoolCard[] =>
   [...levels.values()].flatMap((l) =>
-    l.onList && l.rarity ? [{ levelId: l.levelId, rarity: l.rarity, hasAnimation: !!l.animation }] : [])
+    l.onList && l.rarity ? [{ levelId: l.levelId, rarity: l.rarity, hasAnimation: hasSpecialCard(l) }] : [])
 
 export function useCardSettings(): CardSettings {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
@@ -186,6 +246,15 @@ export function useStacks(uid: string | undefined, favorites = false) {
   return { stacks: current?.stacks ?? NO_STACKS, loaded: !uid || !!current }
 }
 const NO_STACKS: Stack[] = []
+
+// The copy that stands for all of them: a signed one, otherwise the oldest.
+export const shownCopy = (s: { copies: Copy[] }): Copy => s.copies.find((c) => c.signed) ?? s.copies[0]
+// The copies in the order they are parted with: the newest first, so that the oldest stays,
+// and signed ones after all the others.
+export const partingOrder = (copies: Copy[]): Copy[] =>
+  [...copies].reverse().sort((a, b) => Number(!!a.signed) - Number(!!b.signed))
+// What can be sold without losing the card itself. Signed copies never count as extra ones.
+export const extraCopies = (copies: Copy[]): Copy[] => partingOrder(copies).slice(0, -1).filter((c) => !c.signed)
 
 // The ids of the copies a player has of a few cards, by card key. Null while loading.
 export function useOwned(uid: string, keys: string[]): Map<string, string[]> | null {
@@ -314,15 +383,17 @@ export const useRecentTrades = (uid: string | undefined) => useTradeQuery(uid, f
 
 // ─── Actions, all decided by the server ──────────────────────────────────────
 
-function action<In, Out>(name: string) {
+export function action<In, Out>(name: string) {
   const call = httpsCallable<In, Out>(cardFunctions, name)
   return async (data: In) => (await call(data)).data
 }
 
-export interface DrawnCard extends CardId, CopyRef {
+export interface DrawnCard extends CardId, CopyRef { // `signed` when it has an autograph
   isNew: boolean
   isNewLevel: boolean
 }
+// A pulled card that its owner had already. The first one of several equal ones isn't.
+export const isExtra = (c: DrawnCard) => !c.isNew && !c.signed
 
 export const openPack = action<{ count: number }, {
   cards: DrawnCard[]
@@ -356,17 +427,18 @@ export const answerTrade =
 async function inParts(cards: CopyRef[], run: (part: CopyRef[]) => Promise<unknown>) {
   for (let i = 0; i < cards.length; i += SELL_MAX) await run(cards.slice(i, i + SELL_MAX))
 }
-// Returns what the server really paid.
+// Every sale goes through here. Returns what the server really paid.
 export async function sellCopies(cards: CopyRef[]): Promise<number> {
   let gained = 0
   await inParts(cards, async (part) => { gained += (await sellCards({ cards: part })).gained })
+  play('sell')
   return gained
 }
 // Only for administrators: out of anyone's collection, for nothing.
 export const deleteCopies = (uid: string, cards: CopyRef[]) => inParts(cards, (part) => deleteCards({ uid, cards: part }))
 
 export type CardPatch = { levelId: number } & Partial<
-  Pick<CardDef, 'rarity' | 'image' | 'animation' | 'songName' | 'releaseDate' | 'description'>
+  Pick<CardDef, 'rarity' | 'image' | 'imageFull' | 'animation' | 'songName' | 'releaseDate' | 'description'>
 >
 export const saveCards = action<{ cards: CardPatch[] }, { saved: number }>('saveCards')
 export const saveSettings = action<{ settings: CardSettings }, { settings: CardSettings }>('saveCardSettings')
@@ -374,12 +446,36 @@ export const fillInfo = action<{ levelIds: number[] }, { filled: number; failed:
 
 export const MEDIA_MAX = 15 * 1024 * 1024 // keep in sync with storage.rules
 
-export async function uploadCardMedia(file: File, uid: string): Promise<string> {
+// A picture or, when `video` allows it, an MP4 or WebM video.
+const FILES_A_DAY = 50 // as in storage.rules
+let uploading: Promise<unknown> = Promise.resolve()
+export async function uploadCardMedia(file: File, uid: string, video = false): Promise<string> {
   if (file.size >= MEDIA_MAX) throw new Error('too-large')
-  if (!file.type.startsWith('image/')) throw new Error('type')
-  const target = ref(storage, `card-media/${uid}/${Date.now()}_${file.name}`)
-  await uploadBytes(target, file)
-  return getDownloadURL(target)
+  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) && !(video && /^video\/(mp4|webm)$/.test(file.type))) throw new Error(video ? 'type-video' : 'type')
+  return upload(file, file.type, uid)
+}
+// A font for the texts of a special card; what it is, special/fonts.ts finds out.
+export const FONT_MAX = 2 * 1024 * 1024 // as in storage.rules
+export const uploadCardFont = (file: Blob, type: string, uid: string) => upload(file, type, uid)
+// A sound of a special card or an autograph; special/sound.ts finds out what it is.
+export const SOUND_MAX = 2 * 1024 * 1024 // as in storage.rules
+export const uploadCardSound = (file: Blob, type: string, uid: string) => upload(file, type, uid)
+
+function upload(file: Blob, contentType: string, uid: string): Promise<string> {
+  // One after another, so that two files don't take the same name.
+  const done = uploading.then(async () => {
+    const now = new Date()
+    const folder = `card-media/${uid}/${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`
+    const taken = new Set((await listAll(ref(storage, folder))).items.map((f) => f.name))
+    const free = Array.from({ length: FILES_A_DAY }, (_, i) => String(i + 1)).find((n) => !taken.has(n))
+    if (!free) throw new Error('too-many-files')
+    const target = ref(storage, `${folder}/${free}`)
+    // Browsers may keep it for a year instead of downloading it at every visit: it never changes.
+    await uploadBytes(target, file, { contentType, cacheControl: 'public, max-age=31536000, immutable' })
+    return getDownloadURL(target)
+  })
+  uploading = done.catch(() => {})
+  return done
 }
 
 // ─── Formatting ──────────────────────────────────────────────────────────────

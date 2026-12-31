@@ -1,17 +1,17 @@
 import { useRef, useState } from 'react'
 import Roulette, { type RouletteHandle } from '../../../shared/roulette/Roulette'
-import { RARITIES, drawCard, type CardId, type CardSettings, type PoolCard } from '../rules'
+import { RARITIES, drawCard, type CardId, type CardSettings, type PoolCard, type Signed } from '../rules'
 import type { CardLevel } from '../data'
 import { txt } from '../text'
 import { Button } from '../ui'
 import CardView from '../CardView'
 
 // The rare other way a pack opens (see ROULETTE_CHANCE in roulette.ts): the
-// cards are spun for one after another, through all the packs that are opened. The button
-// winds the reel forward to its last two seconds, and with one pack so does a click
-// anywhere. Once it has stopped, a click goes on to the next card. The reel itself is in shared/roulette.
+// cards are spun for one after another, through all the packs that are opened. A click
+// anywhere, or the button, winds the reel forward to its last two seconds. Once it has
+// stopped, a click goes on to the next card. The reel itself is in shared/roulette.
 
-interface Tile { card: CardId; level: CardLevel }
+interface Tile { card: CardId & { signed?: Signed }; level: CardLevel }
 
 // Cards that pass by. Few enough that their pictures load in time.
 const DIFFERENT = 30
@@ -28,7 +28,7 @@ export default function PackRoulette({ size, packs, cards, levels, pool, setting
   onDone: () => void
 }) {
   // Drawn with the real chances, so what passes by is what packs really hold.
-  const [passing] = useState(() => Array.from({ length: DIFFERENT }, () => drawCard(pool, settings, Math.random)).flatMap((card) => {
+  const [passing] = useState((): Tile[] => Array.from({ length: DIFFERENT }, () => drawCard(pool, settings, Math.random)).flatMap((card) => {
     const level = card && levels.get(card.levelId)
     return level ? [{ card, level }] : []
   }))
@@ -50,7 +50,7 @@ export default function PackRoulette({ size, packs, cards, levels, pool, setting
   const many = packs > 1
   const go = () => (stopped ? goTo(at + 1) : reel.current?.hurry())
   return (
-    <div className="pack-roulette" data-columns={columns ? '' : undefined} onClick={() => { if (stopped || !many) go() }}>
+    <div className="pack-roulette" data-columns={columns ? '' : undefined} onClick={go}>
       <Roulette
         key={at}
         ref={reel}
@@ -59,7 +59,7 @@ export default function PackRoulette({ size, packs, cards, levels, pool, setting
         side={4}
         results={card ? [card] : null}
         filler={() => passing[Math.floor(Math.random() * passing.length)]}
-        render={({ card, level }) => <CardView still card={card} level={level} />}
+        render={({ card, level }) => <CardView still card={card} signed={card.signed} level={level} />}
         colour={colourOf}
         onStop={() => setStopped(true)}
       />

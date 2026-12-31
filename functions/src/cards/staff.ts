@@ -10,6 +10,7 @@ const link = (v: unknown) => typeof v === 'string' && v.length <= 1000 && /^http
 const FIELDS: Record<string, (v: unknown) => boolean> = {
   rarity: isRarity,
   image: link,
+  imageFull: link,
   animation: link,
   songName: text(120),
   description: text(300),
@@ -43,6 +44,8 @@ export const saveCards = onCall({ region: CARDS_REGION }, async (request) => {
       if (v === undefined) continue
       if (v !== null && !valid(v)) throw new HttpsError('invalid-argument', `bad-${field}`)
       patch[field] = typeof v === 'string' ? v.trim() || null : v
+      // Then it is no longer the one approved in the workshop (designs.ts).
+      if (field === 'image' || field === 'imageFull') patch.pictures = { ...(patch.pictures as object), [field]: null }
     }
     batch.set(cardRef(levelId), patch, { merge: true })
   }

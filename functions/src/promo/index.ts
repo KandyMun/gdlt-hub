@@ -42,7 +42,7 @@ export const redeemPromoCode = onCall({ region: CARDS_REGION }, async (request) 
     if (promo.packs !== packs) throw refuse('promo-changed') // edited at this very moment
 
     const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), drawn?.keys ?? [], now)
-    const cards = drawn ? addDrawn(mine, drawn, packs, now) : []
+    const cards = drawn ? await addDrawn(tx, mine, drawn, packs, now) : []
     mine.earn(promo.urvai)
     mine.save()
     if (promo.badge) tx.update(db.collection('users').doc(caller.uid), { badges: FieldValue.arrayUnion(promo.badge) })

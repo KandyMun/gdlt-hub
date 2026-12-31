@@ -3,12 +3,14 @@
 
 .po,
 .po-all {
-  --w: min(280px, 60vw, 32vh); /* width of a card while it is being turned */
+  /* Width of a card while it is being turned. In a low window it shrinks until the buttons fit:
+     16.75rem is everything but the scene, with two rows of types. */
+  --w: min(280px, 60vw, (92vh - 16.75rem) / 1.85);
 }
 .po {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 .po-scene {
   position: relative;
@@ -25,8 +27,44 @@
 .po-card > * {
   grid-area: 1 / 1;
 }
+.po-types {
+  position: relative;
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 1.75rem; /* kept while there are none, so that nothing jumps */
+  margin-top: calc(var(--w) * -0.2 - 0.5rem); /* over the empty bottom of the scene */
+}
+.po-types > b {
+  padding: 0.125rem 0.75rem;
+  border-radius: 99px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  text-shadow: 0 1px 4px #000, 0 0 2px #000;
+  white-space: nowrap;
+  animation: po-type-name 0.45s ease-out backwards;
+}
+.po-chance {
+  height: 1.75rem; /* kept while there is no card, so that nothing jumps */
+  text-align: center;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.po-chance-number {
+  display: inline-block;
+  animation: po-chance-bump 0.6s ease-out;
+}
+.po-chance-number small {
+  color: #a3a3a3;
+}
 .po-caption {
-  min-height: 2.75rem;
+  min-height: 1.25rem;
   text-align: center;
   font-size: 0.875rem;
   color: #a3a3a3;
@@ -34,6 +72,11 @@
 .po-caption > span {
   display: block;
   animation: po-appear 0.3s var(--turn) backwards;
+}
+/* Everything in one row. */
+.po-caption .block {
+  display: inline;
+  margin-left: 0.5rem;
 }
 
 /* ── The pack ── */
@@ -99,6 +142,29 @@
 .po-front {
   visibility: hidden; /* already there, so that its picture has time to load */
 }
+/* The card without all of its types yet lies over the finished one. */
+.po-front {
+  display: grid;
+}
+.po-front > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+/* Getting a type: a push and a flash, under which the look of the card changes. A card that
+   becomes a full one unfolds instead. There are two
+   of each movement, because only a movement with another name starts again. */
+.po-front[data-hit='1'] > * { animation: po-hit-odd 0.6s ease-out; }
+.po-front[data-hit='0'] > * { animation: po-hit-even 0.6s ease-out; }
+.po-ring {
+  position: relative;
+  z-index: 3;
+  width: var(--w);
+  aspect-ratio: 660 / 924;
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 0 0 3px var(--c1), 0 0 45px 12px var(--c2);
+  pointer-events: none;
+  animation: po-type-ring 0.8s ease-out both;
+}
 /* Elsewhere browsers skip drawing cards that are out of sight (card.css). A card that is
    turned over right after it appears would still count as one of them and stay black until
    the movement ends, so here every card is always drawn. */
@@ -137,7 +203,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 1.5rem;
-  min-height: calc(var(--w) * 2.05 + 5.25rem); /* as high as the animation was */
+  min-height: calc(var(--w) * 1.85 + 7.75rem); /* as high as the animation was */
 }
 .po-row {
   display: flex;
@@ -191,7 +257,8 @@
 }
 
 /* Sold right after the opening (SellPulled.tsx). */
-.po-all:has([data-sold]) .po-row {
+.po-all:has([data-sold='all']) .po-row,
+.po-all:has([data-sold='extra']) .po-item[data-extra] {
   opacity: 0.3;
   transition: opacity 0.4s;
 }
@@ -288,6 +355,29 @@
 }
 @keyframes po-turn-up {
   from { transform: perspective(900px) rotateY(-90deg); }
+}
+/* Only the size: a colour that changes here would make the browser draw the card anew for every
+   frame too, and its own movements would stutter. */
+@keyframes po-chance-bump {
+  30% { transform: scale(1.25); }
+}
+@keyframes po-hit-odd {
+  0% { transform: scale(1.09); filter: brightness(2.2); }
+  35% { transform: scale(0.985); }
+  100% { transform: none; filter: brightness(1); }
+}
+@keyframes po-hit-even {
+  0% { transform: scale(1.09); filter: brightness(2.2); }
+  35% { transform: scale(0.985); }
+  100% { transform: none; filter: brightness(1); }
+}
+@keyframes po-type-ring {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+@keyframes po-type-name {
+  0% { opacity: 0; transform: translateY(-2.5rem) scale(1.8); }
+  60% { opacity: 1; transform: scale(0.94); }
 }
 @keyframes po-gone {
   to { transform: translateX(-130%) rotate(-14deg); opacity: 0; visibility: hidden; }

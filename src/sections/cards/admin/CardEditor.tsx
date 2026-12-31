@@ -6,11 +6,13 @@ import { saveCards, uploadCardMedia, type CardLevel } from '../data'
 import { errorText, txt } from '../text'
 import { Button, Dialog, Select, inputCls } from '../ui'
 import CardView from '../CardView'
+import { PICTURE_FILES, uploadPicture, type Version } from '../special/pictures'
 
 // A picture or animation: upload by click or by dropping a file.
-function Media({ label, hint, url, onChange, onError }: {
+function Media({ label, hint, url, version, onChange, onError }: {
   label: string
   hint: string
+  version?: Version // a picture for these cards, fitted to them; otherwise uploaded as it is
   url: string | null
   onChange: (url: string | null) => void
   onError: (message: string) => void
@@ -22,7 +24,7 @@ function Media({ label, hint, url, onChange, onError }: {
     setBusy(true)
     onError('')
     try {
-      onChange(await uploadCardMedia(file, user.uid))
+      onChange(version ? (await uploadPicture(file, user.uid, version)).address : await uploadCardMedia(file, user.uid))
     } catch (e) {
       onError(errorText(e))
     }
@@ -37,7 +39,7 @@ function Media({ label, hint, url, onChange, onError }: {
         {url && <img src={url} alt="" className="w-14 h-14 object-cover rounded" />}
         <label className="bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs px-3 py-2 rounded-lg cursor-pointer">
           {busy ? txt.uploading : txt.upload}
-          <input type="file" accept="image/*" disabled={busy} className="hidden"
+          <input type="file" accept={version ? PICTURE_FILES : 'image/*'} disabled={busy} className="hidden"
             onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
         </label>
         {url && <button type="button" onClick={() => onChange(null)} className="text-xs text-neutral-400 hover:text-red-400">{txt.remove}</button>}
@@ -50,6 +52,7 @@ function Media({ label, hint, url, onChange, onError }: {
 export default function CardEditor({ level, onClose }: { level: CardLevel; onClose: () => void }) {
   const [rarity, setRarity] = useState(level.rarity ?? '')
   const [image, setImage] = useState(level.customImage)
+  const [imageFull, setImageFull] = useState(level.customFull)
   const [animation, setAnimation] = useState(level.animation)
   const [songName, setSongName] = useState(level.songName ?? '')
   const [releaseDate, setReleaseDate] = useState(level.releaseDate ?? '')
@@ -58,10 +61,9 @@ export default function CardEditor({ level, onClose }: { level: CardLevel; onClo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const plainImages = level.images.filter((i) => i !== level.customImage)
   const preview: CardLevel = {
     ...level, rarity: rarity || null, animation, songName, releaseDate, description,
-    customImage: image, images: image ? [image, ...plainImages] : plainImages,
+    customImage: image, customFull: imageFull,
   }
 
   async function save() {
@@ -70,7 +72,10 @@ export default function CardEditor({ level, onClose }: { level: CardLevel; onClo
     try {
       await saveCards({
         cards: [{
-          levelId: level.levelId, rarity: rarity || null, image, animation,
+          levelId: level.levelId, rarity: rarity || null, animation,
+          // Only when changed: pictures from the workshop stay marked as made there.
+          ...(image === level.customImage ? {} : { image }),
+          ...(imageFull === level.customFull ? {} : { imageFull }),
           songName: songName.trim() || null, releaseDate: releaseDate || null, description: description.trim() || null,
         }],
       })
@@ -87,7 +92,7 @@ export default function CardEditor({ level, onClose }: { level: CardLevel; onClo
       <div className="grid md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] gap-6 items-start">
         <div className="w-full max-w-[18rem] mx-auto flex flex-col gap-3">
           <CardView
-            key={`${image}|${animation}`}
+            key={`${image}|${imageFull}|${animation}`}
             card={{ levelId: level.levelId, rarity: rarity || 'common', types: look ? [look] : [] }}
             level={preview}
           />
@@ -97,7 +102,8 @@ export default function CardEditor({ level, onClose }: { level: CardLevel; onClo
         <div className="flex flex-col gap-4">
           <Select label={txt.rarity} value={rarity} onChange={setRarity}
             options={[['', txt.noRarity], ...RARITIES.map((r): [string, string] => [r.id, r.name])]} />
-          <Media label={txt.image} hint={txt.imageHint} url={image} onChange={setImage} onError={setError} />
+          <Media label={txt.image} hint={txt.imageHint} version="image" url={image} onChange={setImage} onError={setError} />
+          <Media label={txt.imageFull} hint={txt.imageFullHint} version="imageFull" url={imageFull} onChange={setImageFull} onError={setError} />
           <Media label={txt.animation} hint={txt.animationHint} url={animation} onChange={setAnimation} onError={setError} />
           <label className={field}>
             {txt.songName}

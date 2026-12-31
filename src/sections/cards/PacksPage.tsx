@@ -3,6 +3,7 @@ import { useAuth } from '../../shared/AuthContext'
 import Spinner from '../../shared/Spinner'
 import Money from '../../shared/currency/Money'
 import { useWallet } from '../../shared/currency/useWallet'
+import { prepareSounds } from '../../shared/sounds/sounds'
 import { openPack, poolOf, useCardLevels, useCardSettings, wakeServer, type DrawnCard } from './data'
 import { cardsN, errorText, txt } from './text'
 import { OPEN_MAX } from './rules'
@@ -44,7 +45,7 @@ export default function PacksPage() {
   const odds = useMemo(() => packOdds(pool, settings), [pool, settings])
 
   const signedIn = !!user
-  useEffect(() => { if (signedIn) wakeServer() }, [signedIn])
+  useEffect(() => { if (signedIn) { wakeServer(); prepareSounds() } }, [signedIn])
 
   async function open(packs = 1) {
     setError('')

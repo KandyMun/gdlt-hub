@@ -190,6 +190,22 @@
   font-weight: 700;
 }
 
+/* Autographs, on top of everything printed on the card (Marks.tsx). */
+.gc-marks {
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+}
+.gc-marks > div {
+  position: absolute;
+}
+.gc-marks > div > div, .gc-marks img, .gc-marks video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
 /* Full picture layout: full art and special cards. */
 .gc-full .gc-art {
   inset: 0;
@@ -205,6 +221,69 @@
 }
 .gc-full .gc-name {
   max-width: 88%;
+}
+
+/* Unfolding: a card becomes a full one while a pack is opened. The old texts slide out at the
+   bottom and the picture grows after them. Only `translate`, `scale` and `opacity` change, which
+   the browser can move without working the card out again for every frame. So the picture has its
+   full size from the start and is only shown smaller; what sticks out is under the old texts.
+   --ratio is its width / height, --small how much smaller it is while it fills only the top.
+   The ribs of a lenticular card would have to be drawn anew for every frame, so meanwhile its
+   second picture is evenly see-through instead, as much as it is with them on average. */
+.gc:has(.gc-unfolding) {
+  --pace: var(--unfold, 0.6s) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.gc-leaving .gc-art {
+  inset: 0;
+  height: auto;
+  background: none;
+}
+.gc:has(.gc-unfolding) :is(.gc-art, .fx-lenticular-art) img {
+  --small: calc(max(369.6, 660 / var(--ratio, 1.778)) / max(924, 660 / var(--ratio, 1.778)));
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(max(660, 924 * var(--ratio, 1.778)) * var(--u));
+  height: calc(max(924, 660 / var(--ratio, 1.778)) * var(--u));
+  max-width: none;
+  translate: -50% -50%;
+  will-change: translate, scale;
+  animation: gc-unfold var(--pace);
+}
+.gc:has(.gc-unfolding) .fx-lenticular-art {
+  animation: gc-no-ribs var(--unfold, 0.6s);
+}
+.gc-leaving .gc-art {
+  animation: gc-old-picture var(--pace);
+}
+.gc-leaving .gc-info,
+.gc-leaving .gc-place {
+  will-change: translate;
+  animation: gc-slide-out var(--pace);
+}
+.gc-leaving .gc-info {
+  z-index: 2;
+}
+.gc-leaving .gc-place {
+  position: absolute;
+}
+.gc-unfolding .gc-info {
+  animation: gc-texts-in calc(var(--unfold, 0.6s) * 0.6) calc(var(--unfold, 0.6s) * 0.4) ease-out both;
+}
+@keyframes gc-unfold {
+  from { translate: -50% calc(-50% - 277.2 * var(--u)); scale: var(--small); }
+  to { translate: -50% -50%; scale: 1; }
+}
+@keyframes gc-no-ribs {
+  from, to { mask-image: none; opacity: calc((var(--most) + var(--least)) / 2); }
+}
+@keyframes gc-slide-out {
+  to { translate: 0 calc(557 * var(--u)); } /* 60 % of the card and its line */
+}
+@keyframes gc-old-picture {
+  to { opacity: 0; }
+}
+@keyframes gc-texts-in {
+  from { opacity: 0; translate: 0 calc(40 * var(--u)); }
 }
 
 /* ── Effects, one block per card type (see effects.tsx) ── */
@@ -423,4 +502,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fx-special { animation: none; }
+  .gc-leaving { display: none; }
 }

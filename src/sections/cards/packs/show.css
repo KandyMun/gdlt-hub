@@ -1,0 +1,224 @@
+/* The entrance of a special card. The movements are parts of --show, which is set
+   in SpecialShow.tsx: light gathers until 36 %, then the burst. The card then stays until --end,
+   where all of it fades. */
+
+.show {
+  --w: min(24rem, 72vw, 47vh); /* width of the card */
+  position: fixed;
+  inset: 0;
+  z-index: 60; /* over the window the packs are opened in */
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  overflow: hidden;
+  background: #07050c;
+}
+.show-usual,
+.show-own {
+  animation: show-in 0.25s both, show-out var(--fade) calc(var(--end) - var(--fade)) forwards;
+}
+.show > * {
+  grid-area: 1 / 1;
+}
+.show-level {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  visibility: hidden;
+  filter: blur(18px) saturate(1.4);
+  animation: show-level var(--show) ease-out both;
+}
+.show-level[data-ready] {
+  visibility: visible;
+}
+.show-rays {
+  width: 220vmax;
+  height: 220vmax;
+  border-radius: 50%;
+  background: repeating-conic-gradient(transparent 0 7deg, color-mix(in srgb, var(--rarity) 70%, transparent) 10deg, transparent 13deg 20deg);
+  mask: radial-gradient(closest-side, #000, transparent 65%);
+  animation: show-rays var(--show) ease-in-out both, show-turn 24s linear infinite;
+}
+.show-rays-back {
+  background: repeating-conic-gradient(transparent 0 12deg, #ff5fa2aa 16deg, transparent 20deg 26deg, #7c3aedcc 30deg, transparent 34deg 40deg);
+  animation-direction: normal, reverse;
+}
+.show-ring {
+  width: var(--w);
+  aspect-ratio: 1;
+  border: 6px solid var(--rarity);
+  border-radius: 50%;
+  box-shadow: 0 0 40px var(--rarity), inset 0 0 40px var(--rarity);
+  animation: show-ring var(--show) ease-out both;
+}
+.show-ring-late {
+  border-color: #ff5fa2;
+  animation-delay: 0.16s;
+}
+.show-spark {
+  width: calc(var(--size) * 3px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 12px 3px var(--rarity);
+  animation: show-spark var(--show) cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+.show-cards {
+  display: grid;
+  width: var(--w);
+  margin-bottom: 13vh; /* the title */
+}
+.show-cards > * {
+  grid-area: 1 / 1;
+}
+.show .gc-face {
+  content-visibility: visible; /* as in opening.css */
+}
+.show-plain {
+  animation: show-plain var(--show) ease-in both;
+}
+.show-special {
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 0 90px 12px color-mix(in srgb, var(--rarity) 70%, transparent);
+  animation: show-special var(--show) both;
+}
+.show-title {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  max-width: 92vw;
+  padding-bottom: 9vh;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 18px #000;
+  animation: show-title var(--show) both;
+}
+.show-title b {
+  font-size: clamp(1.5rem, 5.5vh, 3.25rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #ff9ad5, #fff, var(--rarity), #fff, #c4a5ff) 0 / 300%;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  animation: show-shine 2.4s linear infinite;
+}
+.show-title span {
+  font-size: clamp(1rem, 2.6vh, 1.5rem);
+  font-weight: 600;
+}
+.show-title small {
+  font-size: clamp(0.9rem, 2.2vh, 1.25rem);
+}
+.show-flash {
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  pointer-events: none;
+  animation: show-flash var(--show) linear both;
+}
+.show-skip {
+  z-index: 1; /* over the rays, which would catch the clicks */
+  align-self: end;
+  justify-self: end;
+  padding: 1rem;
+}
+
+/* Its maker's own video. The card comes out at --at. */
+.show-film {
+  width: 100%;
+  height: 100%;
+}
+.show:not(.show-own) > .show-film {
+  opacity: 0;
+}
+.show-film > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.show-own .show-special {
+  animation: show-out-of-film 0.75s var(--at) cubic-bezier(0.15, 1.3, 0.4, 1) both;
+}
+.show-own .show-title {
+  animation: show-title-own 0.45s calc(var(--at) + 0.35s) both;
+}
+/* While it is loading. */
+.show-waiting {
+  animation: show-in 0.4s both;
+}
+.show-waiting .show-plain {
+  animation: show-breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes show-in {
+  from { opacity: 0; }
+}
+@keyframes show-out {
+  to { opacity: 0; }
+}
+@keyframes show-out-of-film {
+  from { opacity: 0; transform: scale(1.55); }
+  30% { opacity: 1; }
+}
+@keyframes show-title-own {
+  from { opacity: 0; transform: translateY(40px) scale(0.8); }
+}
+@keyframes show-breathe {
+  from { transform: scale(0.7); }
+  to { transform: scale(0.74); }
+}
+@keyframes show-level {
+  0%, 36% { opacity: 0; transform: scale(1.4); }
+  44% { opacity: 0.55; }
+  100% { opacity: 0.45; transform: scale(1.1); }
+}
+@keyframes show-rays {
+  0% { opacity: 0; scale: 0.1; }
+  35% { opacity: 0.5; scale: 0.45; }
+  40%, 100% { opacity: 0.75; scale: 1; }
+}
+@keyframes show-turn {
+  to { rotate: 360deg; }
+}
+@keyframes show-ring {
+  0%, 36% { opacity: 0; scale: 0.4; }
+  37% { opacity: 1; }
+  62%, 100% { opacity: 0; scale: 4.5; }
+}
+@keyframes show-spark {
+  0%, 36% { opacity: 0; transform: rotate(var(--way)) translateX(0); }
+  38% { opacity: 1; }
+  85%, 100% { opacity: 0; transform: rotate(var(--way)) translateX(calc(var(--far) * 75vmax)); }
+}
+@keyframes show-plain {
+  0% { transform: scale(0.7); filter: brightness(1); opacity: 1; }
+  12% { transform: scale(0.78) rotate(0.5deg); }
+  16% { transform: scale(0.79) rotate(-1deg); }
+  20% { transform: scale(0.8) rotate(1.3deg); filter: brightness(1.3); }
+  24% { transform: scale(0.82) rotate(-1.8deg); }
+  28% { transform: scale(0.84) rotate(2.2deg); filter: brightness(1.9); }
+  32% { transform: scale(0.87) rotate(-2.8deg); }
+  36% { transform: scale(0.94) rotate(0deg); filter: brightness(5); opacity: 1; }
+  37%, 100% { transform: scale(1); filter: brightness(5); opacity: 0; }
+}
+@keyframes show-special {
+  0%, 36% { opacity: 0; transform: scale(1.55); }
+  37% { opacity: 1; transform: scale(1.55); animation-timing-function: cubic-bezier(0.15, 1.3, 0.4, 1); }
+  52%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes show-title {
+  0%, 44% { opacity: 0; transform: translateY(40px) scale(0.8); }
+  54%, 100% { opacity: 1; transform: none; }
+}
+@keyframes show-shine {
+  to { background-position: -300% 0; }
+}
+@keyframes show-flash {
+  0%, 32% { opacity: 0; }
+  36.5% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}

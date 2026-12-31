@@ -1,6 +1,6 @@
 import { useMemo, useState, type ComponentProps } from 'react'
 import { cardPoints } from './rules'
-import { poolOf, useCardLevels, useCardSettings, useStacks, type Stack } from './data'
+import { poolOf, shownCopy, useCardLevels, useCardSettings, useStacks, type Stack } from './data'
 import { txt } from './text'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
@@ -43,7 +43,7 @@ export default function FavoriteCards({ uid, isOwner }: { uid: string; isOwner: 
             key={s.key} type="button" onClick={() => setOpen(s.key)}
             className="block w-44 shrink-0 sm:w-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
           >
-            <CardView card={s} copyId={s.copies[0].id} level={levels.get(s.levelId)!} />
+            <CardView card={s} copyId={shownCopy(s).id} signed={shownCopy(s).signed} level={levels.get(s.levelId)!} />
           </button>
         ))}
       </div>

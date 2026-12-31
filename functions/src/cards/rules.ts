@@ -45,8 +45,12 @@ export interface CardType {
   multiplier: number // points multiplier; several types multiply each other
   sellMultiplier: number // the same for the currency a card sells for
   exclusive?: boolean // never combined with other types
-  needsAnimation?: boolean // exists only for levels with an uploaded animation
+  needsAnimation?: boolean // exists only for levels that have a special card (hasSpecialCard)
 }
+
+// Whether a level has a special card: staff approved a design of it (designs.ts) or uploaded
+// an animation, which then covers an ordinary card.
+export const hasSpecialCard = (card: { special?: unknown; animation?: unknown }): boolean => !!(card.special || card.animation)
 
 export const CARD_TYPES: CardType[] = [
   { id: 'shiny', name: 'Blizgi', chance: 10, multiplier: 1.2, sellMultiplier: 1.2 },
@@ -176,12 +180,20 @@ export interface Copy {
   id: string // "7K3F-9QXM-2B8D"
   at: number // when its owner got it, ms
   drawnAt: number // when it came out of a pack, ms
+  signed?: Signed // has an autograph, which nothing takes off
+}
+
+// An autograph on a copy. How it looks is in the level's `autographs` (autographs.ts).
+export interface Signed {
+  id: string
+  n: number // which one of the limited number it is, from 1
 }
 
 // Points at one copy: which card it is, and which of its copies.
 export interface CopyRef {
   key: string
   id: string
+  signed?: Signed // only for showing it; the server never believes what it is sent
 }
 
 export const TRADE_MAX = 50 // cards on one side of a trade

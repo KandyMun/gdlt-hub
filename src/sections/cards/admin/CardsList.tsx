@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { RARITIES, type CardSettings } from '../rules'
 import { levelMatches } from '../../ltcl/ltclLevels'
 import { fillInfo, saveCards, type CardLevel, type CardPatch } from '../data'
@@ -101,6 +102,7 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
             <span className="font-medium text-neutral-200 truncate flex-1 min-w-0">
               {level.name}
               {!level.onList && <span className="text-amber-400 text-xs ml-2">{txt.removed}</span>}
+              {level.special && <Link to={`/packs/workshop/${level.special.designId}`} className="text-violet-400 text-xs ml-2 hover:underline">{txt.design}</Link>}
               {level.animation && <span className="text-violet-400 text-xs ml-2">GIF</span>}
             </span>
             <select

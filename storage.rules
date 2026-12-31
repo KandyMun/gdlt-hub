@@ -44,13 +44,28 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
 
-    // LTCL card pictures and animations (≤ 15 MB), images only. Uploading a
-    // file changes no card by itself: only staff can attach it to one.
+    // LTCL card pictures and animations (≤ 15 MB): images and videos; fonts of special
+    // cards (≤ 2 MB); and sounds of special cards and autographs (≤ 2 MB). Uploading a file
+    // changes no card by itself: only staff let it into packs. Uploaded files can't be
+    // replaced, so that what staff approved stays what players see.
+    // SVG is left out because it can hold scripts.
     match /card-media/{uid}/{file=**} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
-                   && request.resource.size < 15 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow get: if true;
+      allow list: if request.auth != null && request.auth.uid == uid;
+    }
+    // Files are named 1 to 50 in a folder of the day (UTC, like 2026-1-31), so nobody can
+    // upload more than that in a day. `uploadCardMedia` in cards/data.ts names them.
+    match /card-media/{uid}/{day}/{n} {
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && resource == null
+                    && day == string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day())
+                    && n.matches('[1-9]|[1-4][0-9]|50')
+                    && ((request.resource.size < 15 * 1024 * 1024
+                         && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)|video/(mp4|webm)'))
+                        || (request.resource.size < 2 * 1024 * 1024
+                            && request.resource.contentType.matches('font/(ttf|otf|woff|woff2)'))
+                        || (request.resource.size < 2 * 1024 * 1024
+                            && request.resource.contentType.matches('audio/(mpeg|ogg|wav|mp4)')));
     }
   }
 }

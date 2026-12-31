@@ -127,9 +127,11 @@ service cloud.firestore {
       allow create: if isAdmin();
       // A user may edit their own profile but NOT their roles or badges (no
       // self-promotion / self-awarding). Only admins can change those or ban.
+      // The username comes from Discord at every sign-in: people are credited by it
+      // on the LTCL, and by it they may sign the cards of their levels.
       allow update: if isAdmin()
                     || (request.auth != null && request.auth.uid == uid
-                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'banned', 'badges']));
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'banned', 'badges', 'username']));
     }
 
     match /notifications/{id} {
@@ -199,6 +201,18 @@ service cloud.firestore {
                       && changedOnly(['favorite'])
                       && request.resource.data.favorite is bool;
       }
+    }
+    // Special cards made in the workshop. Anyone with the link can see a design; only its
+    // maker and staff can list them.
+    match /cardDesigns/{id} {
+      allow get: if true;
+      allow list: if isSignedIn() && (resource.data.authorUid == request.auth.uid || isAdmin()
+                  || hasRole('list-admin') || hasRole('list-moderator'));
+      allow write: if false;
+    }
+    match /cardSpecials/{levelId} {
+      allow read: if true;
+      allow write: if false;
     }
     match /cardTrades/{id} {
       allow read: if isSignedIn() && request.auth.uid in resource.data.participants;

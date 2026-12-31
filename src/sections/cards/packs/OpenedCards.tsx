@@ -1,9 +1,11 @@
-import { useState } from 'react'
-import { RARITIES, exactChance, likelihood, type CardSettings, type PoolCard } from '../rules'
-import { typeNames, type CardLevel, type DrawnCard } from '../data'
+import { useEffect, useRef, useState } from 'react'
+import { play } from '../../../shared/sounds/sounds'
+import { RARITIES, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
+import { isExtra, typeNames, type CardLevel, type DrawnCard } from '../data'
 import { txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
+import { SignedTag } from '../Marks'
 import { oneIn, percent } from './odds'
 
 // The cards at the end of an opening. One pack: in the order they were drawn, with the
@@ -17,18 +19,22 @@ const rank = (c: DrawnCard) => RARITIES.findIndex((r) => r.id === c.rarity)
 // Sorts the rarest card first: the one that was the least likely to be drawn, counting
 // both its rarity and its types. Of equally likely ones a new card is rarer.
 const byRarest = (settings: CardSettings) => (a: Opened, b: Opened) =>
-  likelihood(settings, a.card, !!a.level.animation) - likelihood(settings, b.card, !!b.level.animation) ||
+  likelihood(settings, a.card, hasSpecialCard(a.level)) - likelihood(settings, b.card, hasSpecialCard(b.level)) ||
   Number(b.card.isNew) - Number(a.card.isNew)
 
-export function Caption({ card }: { card: DrawnCard }) {
+export function Caption({ card, level }: Opened) {
   return (
     <>
       <RarityName id={card.rarity} />
       {card.types.length > 0 && ` · ${typeNames(card.types)}`}
+      {card.signed && <span className="block"><SignedTag signed={card.signed} level={level} /></span>}
       {card.isNew && <b className="block text-emerald-400">{txt.isNew}</b>}
     </>
   )
 }
+
+// Cards that appear faster than this one after another don't each get a sound, seconds.
+const SOUND_GAP = 0.045
 
 const special = ({ card }: Opened) => card.isNew || card.types.length > 0
 
@@ -58,11 +64,23 @@ export default function OpenedCards({ cards, pool, settings, many }: {
   const tiles = !many ? cards.map((c) => [c])
     : [...(rarest ? [[rarest]] : []), ...sorted(cards.filter((c) => c !== rarest), settings, spread)]
 
+  const each = Math.min(0.07, 0.8 / tiles.length) // seconds from one card to the next
+
+  // Every card is heard as it appears.
+  const heard = useRef(false)
+  useEffect(() => {
+    if (heard.current || !tiles.length) return
+    heard.current = true
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return void play('cardDisplay')
+    const every = Math.ceil(SOUND_GAP / each)
+    for (let i = 0; i < tiles.length; i += every) play('cardDisplay', { after: i * each })
+  }, [tiles.length, each])
+
   return (
     <div
       className="po-row"
       data-marked={best && !many ? '' : undefined}
-      style={{ '--count': tiles.length, '--each': `${Math.min(0.07, 0.8 / tiles.length)}s` } as React.CSSProperties}
+      style={{ '--count': tiles.length, '--each': `${each}s` } as React.CSSProperties}
     >
       {tiles.map((tile, i) => {
         const [{ card, level }] = tile
@@ -72,6 +90,7 @@ export default function OpenedCards({ cards, pool, settings, many }: {
             key={card.id}
             className="po-item"
             data-rarest={card.id === best ? '' : undefined}
+            data-extra={isExtra(card) ? '' : undefined}
             style={{ '--i': i, '--rarity': colour } as React.CSSProperties}
           >
             {card.id === best && <span className="po-rarest">{txt.rarest}</span>}
@@ -83,12 +102,12 @@ export default function OpenedCards({ cards, pool, settings, many }: {
                 aria-label={`${txt.spread}: ${RARITIES[rank(card)]?.name}, ${txt.copiesOwned(tile.length)}`}
                 onClick={() => setSpread([...spread, card.rarity])}
               >
-                <CardView card={card} copyId={card.id} level={level} />
+                <CardView card={card} copyId={card.id} signed={card.signed} level={level} />
                 <span className="po-times">×{tile.length}</span>
               </button>
-            ) : <CardView card={card} copyId={card.id} level={level} />}
+            ) : <CardView card={card} copyId={card.id} signed={card.signed} level={level} />}
             <p className="text-xs text-neutral-400 min-h-8 mt-2">
-              <Caption card={card} />
+              <Caption card={card} level={level} />
               {tile.length > 1 && <span className="block">{txt.copiesOwned(tile.length)}</span>}
               {card.id === best && chance > 0 && (
                 <span title={txt.chanceTitle} className="block text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</span>
