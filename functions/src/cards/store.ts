@@ -136,6 +136,10 @@ export class Collection {
     )
   }
 
+  get owner() {
+    return { uid: this.ref.id, username: this.username }
+  }
+
   get points(): number {
     return Math.max(0, Math.round(this.score))
   }

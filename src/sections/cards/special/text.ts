@@ -96,6 +96,7 @@ export const wtxt = {
   saving: 'Saugoma…',
   saved: 'Išsaugota',
   unsaved: 'Yra neišsaugotų pakeitimų',
+  dropped: 'Išsaugota ne viskas: serveris dar nežino dalies naujų nustatymų. Pranešk administracijai. Pakeitimus prisimins ši naršyklė.',
   submit: 'Pateikti peržiūrai',
   submitted: 'Pateikta peržiūrai. Jei ką nors pakeisi ir išsaugosi, reikės pateikti iš naujo.',
   approvedNote: 'Patvirtinta. Pakeitimai kortose atsiras tik pateikus ir patvirtinus iš naujo.',

@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.8.3.4] - 2026-12-31
+
+### Pridėta
+- Paspaudus kortą pakelių puslapio juostoje „Kortos su autografu“, parodoma, kas ir kada tokias kortas ištraukė.
+- Juostą „Kortos su autografu“ galima sukti pačiam, tempiant pele arba pirštu.
+- Kortų paieškoje prie tipų galima pasirinkti „Su autografu“ ir pamatyti visas žaidėjų turimas pasirašytas kortas bei jų numerius.
+
+### Pakeista
+- Nebėra 20 pakelių limito: vienu kartu galima atidaryti tiek pakelių, kiek užtenka urvų.
+- Atidarius pakelius, kortos su autografu paryškinamos kartu su rečiausia korta.
+- Kai visos kortos su autografu išdalintos, juostoje jos dar dvi dienas lieka patamsintos, su užrašu, kad liko 0.
+- Juosta „Kortos su autografu“ nebesustoja užvedus pelę.
+- Specialios kortos, kurių efektai uždėti ant video, rodomos gerokai sklandžiau, taip pat ir „Dirbtuvėse“.
+
+### Pataisyta
+- Ištraukta speciali korta nebeparodoma dar prieš prasidedant jos animacijai.
+- „Dirbtuvėse“ išsaugojus autografą, padėtą prie kortos krašto, nebelieka užrašo „Yra neišsaugotų pakeitimų“.
+
 ## [v0.8.3.2.1] - 2026-12-31
 
 ### Pridėta

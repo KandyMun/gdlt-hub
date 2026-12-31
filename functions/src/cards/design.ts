@@ -394,7 +394,9 @@ export interface Autograph extends AutographDraft {
   by: string // username of the one who signed
   given: number // how many are given out already
   open: boolean // staff haven't stopped it
+  got?: Record<string, Got> // who drew each one, by its number; the first ones were given out before this was kept
 }
+export interface Got { uid: string; username: string; at: number }
 
 export function readAutograph(raw: unknown, allowed?: (address: string) => boolean): AutographDraft | null {
   if (!isObject(raw)) return null

@@ -8,7 +8,7 @@ import { Button, Select, panelCls } from '../ui'
 import CardView from '../CardView'
 import Arrange from './Arrange'
 import { Num } from './controls'
-import { CARD_H, CARD_W, MARK_MAX, MARK_MIN, newLayer, readMark, RUN_MAX, SIGNED_TYPES, type AutographDraft, type Mark } from './design'
+import { CARD_H, CARD_W, MARK_MAX, MARK_MIN, newLayer, readAutograph, readMark, RUN_MAX, SIGNED_TYPES, type AutographDraft, type Mark } from './design'
 import { saveDesign, useMyDesigns, type SavedAutograph } from './designs'
 import { boxOf } from './lines'
 import { MARK_FILES, uploadMark } from './pictures'
@@ -16,7 +16,7 @@ import SoundField from './SoundField'
 import { wtxt } from './text'
 
 const FIRST_SIZE = 320 // of the longer side
-const asText = (a: AutographDraft) => JSON.stringify([a.type, a.run, a.mark, a.sound])
+const asText = (a: AutographDraft) => JSON.stringify(readAutograph(a)) // read as the server reads it, which rounds its place
 
 // The card with the autograph on it, as its owners will see it. `children` lie over it.
 export function AutographView({ level, autograph, rarity, children }: {

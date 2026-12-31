@@ -9,6 +9,7 @@ const SLOW = 40 // ms: one that takes longer is drawn smaller, if that makes it 
 const HOPELESS = 150 // ms: one that takes this long even when it is the smallest stands still
 const STUCK = 400 // ms: after two frames in a row this slow it stands still at once
 const SMALLEST = 0.25 // of the full size
+const AREA = 17_000 // pixels: Firefox keeps a smaller canvas off the graphics card, and copying to it takes 10 ms and more
 
 // Everything that moves on the page takes turns. With many of them each moves less smoothly,
 // but stays sharp and doesn't slow the page down.
@@ -116,8 +117,10 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       if (!canvas) return
       const w = canvas.clientWidth * Math.min(2, devicePixelRatio)
       const scale = Math.min(1, 900 / Math.max(w, 1)) * size.quality
-      const [width, height] = [Math.round(w * scale), Math.round(canvas.clientHeight * Math.min(2, devicePixelRatio) * scale)]
-      if (!width || !height || (width === canvas.width && height === canvas.height)) return
+      const h = canvas.clientHeight * Math.min(2, devicePixelRatio)
+      const enough = running ? Math.max(scale, Math.sqrt(AREA / Math.max(w * h, 1))) : scale
+      const [width, height] = [Math.ceil(w * enough), Math.ceil(h * enough)]
+      if (!w || !h || (width === canvas.width && height === canvas.height)) return
       canvas.width = width
       canvas.height = height
       once()

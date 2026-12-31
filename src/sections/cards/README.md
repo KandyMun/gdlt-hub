@@ -54,7 +54,8 @@ The browser only asks and shows the result.
 | change selling what was just pulled, all or only duplicates | `packs/SellPulled.tsx` |
 | change the opening animation | lengths at the top of `packs/PackOpening.tsx`, movements in `packs/opening.css` |
 | change how a card turns into a full one while opening | "Unfolding" in `card.css`, `Leaving` in `CardFace.tsx`; how long it takes: `unfold` in `packs/PackOpening.tsx` |
-| change the strip of signed cards on the packs page | `SignedStrip.tsx`, `signedStrip.css`; which ones are in it: `signedOn` in `data.ts` |
+| change the strip of signed cards on the packs page | `SignedStrip.tsx`, `signedStrip.css`; which ones are in it, and how long after they run out: `signedOn` in `data.ts` |
+| change the window that shows who drew signed cards | `SignedWindow.tsx`; who did is written down by `functions/src/cards/autographs.ts` |
 | change how sounds keep together with the movements | `src/shared/sounds/together.ts`; a video with its sound: `keepTogether` in `special/clips.ts` |
 | change the sounds | the files in `src/shared/sounds/effects/` (its README says which is which); when they are played: `play(` in `packs/PackOpening.tsx`, `packs/OpenedCards.tsx` and `data.ts` |
 | change how a turned card gets its types, or their order | `packs/beats.ts`; their labels: `.po-types` in `packs/opening.css` |
@@ -65,7 +66,7 @@ The browser only asks and shows the result.
 | change how a drawing is watched again from a card's window | `packs/Replay.tsx`, `replay` in `packs/PackOpening.tsx` |
 | change the show of a special card | `packs/SpecialShow.tsx` (its length at the top), `packs/show.css`; the maker's own video: `special/ShowField.tsx`, `special/clips.ts` |
 | change how often a pack opens as a roulette (now never) | `packs/roulette.ts` |
-| change how many packs can be opened at once | `OPEN_MAX` in `functions/src/cards/rules.ts`; the field: `packs/OpenMany.tsx` |
+| change how many packs can be opened at once | as many as there is money for; what the server takes at most: `OPEN_MAX` in `functions/src/cards/rules.ts`; the field: `packs/OpenMany.tsx` |
 | see how packs open without spending anything | on the site: Pakeliai → Administravimas → Peržiūra |
 | change the roulette | what a tile shows: `packs/PackRoulette.tsx`; speed, times and movement: `src/shared/roulette/` (made to be used elsewhere too) |
 | change the ring of chances | `packs/OddsGauge.tsx`, the stripes of the types in `effects.tsx` |
@@ -77,7 +78,7 @@ The browser only asks and shows the result.
 | change a text | `text.ts` |
 
 | change the ready fonts, or what fonts can be uploaded | `FONTS` in `functions/src/cards/design.ts`, `FONT` in `special/stage.ts`, names in `special/LayerFields.tsx`; uploads: `special/fonts.ts`, `storage.rules` |
-| let makers of special cards change something new | a line in `functions/src/cards/design.ts`, its drawing in `special/SpecialFace.tsx` and, for layers with effects, `special/stage.ts`, its control in `special/LayerFields.tsx` |
+| let makers of special cards change something new | a line in `functions/src/cards/design.ts`, its drawing in `special/SpecialFace.tsx` and, for layers with effects, `special/stage.ts` (videos: `placedVideo` in `special/shader.ts`), its control in `special/LayerFields.tsx` |
 | change the words like `{name}` for special cards | `special/words.ts` |
 | add an effect to the frames makers can put on special cards | `FRAME_EFFECTS` in `functions/src/cards/design.ts`, `.sp-band` in `special/special.css`, its name in `special/LayerFields.tsx` |
 | add a ready effect that can be put on any layer | its name in `EFFECTS` in `functions/src/cards/design.ts`, its code in `special/effects.ts` |

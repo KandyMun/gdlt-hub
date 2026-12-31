@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { play } from '../../../shared/sounds/sounds'
 import { startTogether } from '../../../shared/sounds/together'
 import { RARITIES, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
@@ -11,7 +11,7 @@ import { calm } from './beats'
 import { oneIn, percent } from './odds'
 
 // The cards at the end of an opening. One pack: in the order they were drawn, with the
-// rarest one marked. Several packs: the rarest one, then by rarity, with a card of its
+// rarest one and the signed ones marked. Several packs: those first, then by rarity, with a card of its
 // own only for what is new or has a type; the rest lie in one pile per rarity.
 
 export interface Opened { card: DrawnCard; level: CardLevel }
@@ -38,6 +38,8 @@ export function Caption({ card, level }: Opened) {
 // Cards that appear faster than this one after another don't each get a sound, seconds.
 const SOUND_GAP = 0.045
 
+const PAGE = 100 // tiles shown at first; scrolling down adds as many again
+
 const special = ({ card }: Opened) => card.isNew || card.types.length > 0
 
 // Every entry is one card or, with more in it, a pile.
@@ -60,48 +62,62 @@ export default function OpenedCards({ cards, pool, settings, many }: {
   many: boolean
 }) {
   const [spread, setSpread] = useState<string[]>([]) // rarities whose pile was laid out
-  const rarest = cards.length < 2 ? undefined : [...cards].sort(byRarest(settings))[0]
-  const best = rarest?.card.id
+  // Signed ones have no chance to compare, so the rarest is one of the others.
+  const signed = cards.length < 2 ? [] : cards.filter((c) => c.card.signed)
+  const rarest = cards.length < 2 ? undefined : cards.filter((c) => !c.card.signed).sort(byRarest(settings))[0]
+  const best = [...signed, ...(rarest ? [rarest] : [])]
   const chance = rarest ? exactChance(pool, settings, rarest.card) : 0
   const tiles = !many ? cards.map((c) => [c])
-    : [...(rarest ? [[rarest]] : []), ...sorted(cards.filter((c) => c !== rarest), settings, spread)]
+    : [...best.map((c) => [c]), ...sorted(cards.filter((c) => !best.includes(c)), settings, spread)]
 
-  const each = Math.min(0.07, 0.8 / tiles.length) // seconds from one card to the next
+  const [limit, setLimit] = useState(PAGE)
+  const first = Math.min(PAGE, tiles.length)
+  const each = Math.min(0.07, 0.8 / first) // seconds from one card to the next
 
   // Every card is heard as it appears.
   const heard = useRef(false)
   const row = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (heard.current || !tiles.length || !row.current) return
+    if (heard.current || !first || !row.current) return
     return startTogether(row.current, {
       sound: () => {
         heard.current = true
         if (calm()) return void play('cardDisplay')
         const every = Math.ceil(SOUND_GAP / each)
-        for (let i = 0; i < tiles.length; i += every) play('cardDisplay', { after: i * each })
+        for (let i = 0; i < first; i += every) play('cardDisplay', { after: i * each })
       },
     })
-  }, [tiles.length, each])
+  }, [first, each])
+
+  const end = useRef<HTMLDivElement>(null)
+  const more = tiles.length > limit
+  useEffect(() => {
+    if (!more || !end.current) return
+    const sight = new IntersectionObserver(([e]) => { if (e.isIntersecting) setLimit(limit + PAGE) }, { rootMargin: '600px' })
+    sight.observe(end.current)
+    return () => sight.disconnect()
+  }, [more, limit])
 
   return (
     <div
       ref={row}
       className="po-row"
-      data-marked={best && !many ? '' : undefined}
-      style={{ '--count': tiles.length, '--each': `${each}s` } as React.CSSProperties}
+      data-marked={best.length && !many ? '' : undefined}
+      style={{ '--count': first, '--each': `${each}s` } as React.CSSProperties}
     >
-      {tiles.map((tile, i) => {
+      {tiles.slice(0, limit).map((tile, i) => {
         const [{ card, level }] = tile
+        const isRarest = tile[0] === rarest
         const colour = RARITIES[rank(card)]?.color
         return (
           <div
             key={card.id}
             className="po-item"
-            data-rarest={card.id === best ? '' : undefined}
+            data-best={best.includes(tile[0]) ? '' : undefined}
             data-extra={isExtra(card) ? '' : undefined}
-            style={{ '--i': i, '--rarity': colour } as React.CSSProperties}
+            style={{ '--i': i % PAGE, '--rarity': colour } as React.CSSProperties}
           >
-            {card.id === best && <span className="po-rarest">{txt.rarest}</span>}
+            {best.includes(tile[0]) && <span className="po-label">{isRarest ? txt.rarest : txt.signed}</span>}
             {tile.length > 1 ? (
               <button
                 type="button"
@@ -117,13 +133,14 @@ export default function OpenedCards({ cards, pool, settings, many }: {
             <p className="text-xs text-neutral-400 min-h-8 mt-2">
               <Caption card={card} level={level} />
               {tile.length > 1 && <span className="block">{txt.pileMore(tile.length - 1)}</span>}
-              {card.id === best && chance > 0 && !card.signed && (
+              {isRarest && chance > 0 && (
                 <span title={txt.chanceTitle} className="block text-white font-semibold">{txt.chance(oneIn(chance), percent(chance))}</span>
               )}
             </p>
           </div>
         )
       })}
+      {more && <div ref={end} className="basis-full h-px" />}
     </div>
   )
 }

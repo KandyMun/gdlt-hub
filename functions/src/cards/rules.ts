@@ -198,7 +198,9 @@ export interface CopyRef {
 
 export const TRADE_MAX = 50 // cards on one side of a trade
 export const SELL_MAX = 200 // cards sold in one request
-export const OPEN_MAX = 20 // packs opened in one request
+// Packs opened in one request. Players are limited by their money; this only keeps anyone from
+// asking the server for millions, because the cards are drawn before the money is counted.
+export const OPEN_MAX = 1000
 
 // ─── Values ──────────────────────────────────────────────────────────────────
 

@@ -1,4 +1,4 @@
-/* The strip of signed cards that are still in packs (SignedStrip.tsx). When they don't fit, it
+/* The strip of signed cards (SignedStrip.tsx). When they don't fit, it
    holds the same row twice and both move to the left by the width of one, again and again.
    Otherwise the only row stands in the middle. */
 .ss {
@@ -11,6 +11,8 @@
 .ss[data-moves] {
   justify-content: flex-start;
   mask: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+  touch-action: pan-y; /* a finger moving sideways turns the strip */
+  user-select: none;
 }
 .ss-round {
   flex: none;
@@ -21,8 +23,12 @@
   padding-right: var(--gap);
   animation: ss-round max(26s, var(--n) * 7s) linear infinite;
 }
-.ss[data-moves]:hover > .ss-round {
+.ss[data-dragged] > .ss-round,
+.ss[data-moves]:has(:focus-visible) > .ss-round {
   animation-play-state: paused;
+}
+.ss[data-dragged] .ss-tile {
+  cursor: grabbing;
 }
 @keyframes ss-round {
   to { transform: translateX(-100%); }
@@ -37,6 +43,25 @@
   border-radius: 0.75rem;
   background: #17161c;
   color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.ss-tile:hover::after {
+  box-shadow: inset 0 0 0 2px #a78bfa;
+}
+.ss-tile:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: -2px;
+}
+/* All of them are given out. */
+.ss-tile[data-gone] > .ss-level {
+  filter: grayscale(0.8) brightness(0.4);
+}
+.ss-tile[data-gone] > .ss-mark {
+  filter: brightness(0.5);
+}
+.ss-tile[data-gone] > .ss-text {
+  opacity: 0.65;
 }
 .ss-level {
   position: absolute;

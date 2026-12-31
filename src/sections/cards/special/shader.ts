@@ -21,6 +21,17 @@ export interface ShaderPicture {
 // which wouldn't do, so the address is made a little different.
 const forShader = (address: string) => (address.includes('/card-media%2F') ? `${address}&shader` : address)
 
+// Videos that have a frame nobody has drawn yet: bringing one to the graphics card takes long, and
+// most videos have fewer of them than the screen. Not every browser tells, so some time counts too.
+const FRAME_KEPT = 200 // ms
+const lastFrame = new WeakMap<Source, number>() // when it was brought there; 0: there is a newer one
+const hasNewFrame = (s: Source) => !('requestVideoFrameCallback' in s) || performance.now() - (lastFrame.get(s) ?? 0) > FRAME_KEPT
+function watchFrames(video: HTMLVideoElement) {
+  if (!('requestVideoFrameCallback' in video)) return
+  const next = () => { lastFrame.set(video, 0); video.requestVideoFrameCallback(next) }
+  video.requestVideoFrameCallback(next)
+}
+
 export function openSource({ addresses, video }: ShaderPicture, onLoad: () => void, onError?: () => void): HTMLImageElement | HTMLVideoElement {
   const el = video ? document.createElement('video') : new Image()
   el.crossOrigin = 'anonymous'
@@ -29,7 +40,8 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
     el.loop = true
     el.playsInline = true
     el.preload = 'auto'
-    el.onloadeddata = el.onseeked = onLoad
+    el.onloadeddata = el.onseeked = () => { lastFrame.set(el, 0); onLoad() }
+    watchFrames(el)
   } else {
     // YouTube answers with a tiny grey picture when a video has no large one.
     el.onload = () => { if (el.naturalWidth > 120 || !next()) onLoad() }
@@ -292,7 +304,7 @@ function useTexture({ gl, textures }: Studio, unit: number, source: Source | nul
   const kept = textures.get(source)
   const texture = kept?.texture ?? gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
-  if (!kept || kept.flipped !== flipped || isVideo(source) || (fresh && isCanvas(source))) {
+  if (!kept || kept.flipped !== flipped || (isVideo(source) && hasNewFrame(source)) || (fresh && isCanvas(source))) {
     // The edges of what is drawn on a canvas blend well only like this; `element` undoes it.
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, isCanvas(source))
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipped)
@@ -301,6 +313,7 @@ function useTexture({ gl, textures }: Studio, unit: number, source: Source | nul
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     textures.set(source, { texture, flipped })
+    if (isVideo(source)) lastFrame.set(source, performance.now())
   }
   return [w, h]
 }
@@ -452,6 +465,34 @@ function draw(s: Studio, p: Painting, width: number, height: number, before?: We
   }
   return !gl.isContextLost()
 }
+
+// A video put into its layer as `drawPicture` of stage.ts puts a picture, but by the graphics card
+// alone: drawing a video on a canvas brings each of its frames back to the processor, and the
+// whole page waits for that. Goes first in `paintAll`, before the effects of the layer.
+const FITS = ['fill', 'cover', 'contain'] as const
+const PLACED = `
+// colour1 and alpha1: x, y, w and h of the layer; colour2: its round corners and its fit
+vec4 card(vec2 at) {
+  vec2 box = vec2(colour1.z, alpha1), here = at / px - colour1.xy, one = 1.0 / (px * size), k = box / imageSize1;
+  if (colour2.y > 1.5) k = vec2(min(k.x, k.y)); else if (colour2.y > 0.5) k = vec2(max(k.x, k.y));
+  vec2 shown = imageSize1 * k, from = (box - shown) * 0.5;
+  float round = min(colour2.x, min(box.x, box.y) * 0.5);
+  vec2 q = abs(here - box * 0.5) - box * 0.5 + round;
+  float inside = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round) / one.x, 0.0, 1.0);
+  vec2 r = (abs(here - box * 0.5) - shown * 0.5) / one;
+  inside *= clamp(0.5 - max(r.x, r.y), 0.0, 1.0);
+  vec4 sum = vec4(0); // of four places in each point, or a large video would flicker when it is drawn small
+  for (int i = 0; i < 4; i++) {
+    vec4 c = texture(image1, (here + (vec2(i & 1, i >> 1) - 0.5) * 0.5 * one - from) / shown);
+    sum += vec4(c.rgb * c.a, c.a);
+  }
+  return vec4(sum.rgb / max(sum.a, 0.001), sum.a * 0.25 * inside);
+}`
+export const placedVideo = (
+  video: HTMLVideoElement, l: { w: number; h: number; round: number; fit: (typeof FITS)[number] }, room: number,
+): Pick<Painting, 'code' | 'pictures' | 'colours'> => (
+  { code: PLACED, pictures: [video], colours: [[room, room, l.w, l.h], [l.round, FITS.indexOf(l.fit), 0, 1]] }
+)
 
 // Waits until everything drawn so far is really finished, so that it can be timed.
 export function finish() {

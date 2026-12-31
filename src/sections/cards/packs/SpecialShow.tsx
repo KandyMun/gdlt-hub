@@ -31,12 +31,13 @@ type Playing = { seconds: number; aura: Aura; title: Title; at?: number; sound?:
 
 // A special card's entrance over the whole screen: its maker's video, out of which the card
 // comes, or the usual show. The movements are in show.css.
-export default function SpecialShow({ card, level, design, chance, onStart, onEnd, onClick, onSkip }: {
+export default function SpecialShow({ card, level, design, chance, onStart, onCover, onEnd, onClick, onSkip }: {
   card: Shown // with all of its types
   level: CardLevel
   design?: Design // one that isn't approved yet
   chance: number // of drawing it, 0 to 1; 0 isn't shown
   onStart: (sound: Sound | null) => void // when it is to be heard: the card's sound, or the video's own
+  onCover?: () => void // when nothing under it can be seen any more
   onEnd: () => void
   onClick?: () => void
   onSkip: () => void
@@ -106,7 +107,7 @@ export default function SpecialShow({ card, level, design, chance, onStart, onEn
   return createPortal(
     <div
       ref={screen}
-      className={`show ${own ? 'show-own' : playing ? 'show-usual' : 'show-waiting'}`} onClick={onClick} onAnimationEnd={(e) => { if (e.animationName === 'show-out') onEnd() }} role="status" aria-label={`${txt.specialShow}: ${level.name}`}
+      className={`show ${own ? 'show-own' : playing ? 'show-usual' : 'show-waiting'}`} onClick={onClick} onAnimationEnd={(e) => { if (e.animationName === 'show-in') onCover?.(); if (e.animationName === 'show-out') onEnd() }} role="status" aria-label={`${txt.specialShow}: ${level.name}`}
       style={{ '--show': `${MOVES}s`, '--end': `${seconds ?? 0}s`, '--fade': `${FADE}s`, '--at': `${playing?.at ?? 0}s`, '--x': `${x}%`, '--y': `${y}%`, '--size': size / 100, '--rarity': rarity } as React.CSSProperties}
     >
       <div ref={film} className="show-film" />

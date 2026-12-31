@@ -135,6 +135,9 @@ export const txt = {
   signedStrip: 'Kortos su autografu',
   signedStripLeft: (n: number) => `Liko ${n}`,
   signedStripOf: (left: number, run: number) => `Liko ${left} iš ${run}`,
+  signedWho: 'Kas ištraukė',
+  signedNobody: 'Dar niekas neištraukė. Gali būti pirmas!',
+  signedUnknown: (n: number) => `Nežinoma, kas ištraukė: ${n}`,
   signedLeft: (left: number, run: number) => `Pakeliuose dar yra ${left} iš ${run} su autografu:`, // …the name
   signedGone: 'Ši kopija turi autografą. Tokių kortų skaičius ribotas, todėl ji dings visam laikui.',
 
@@ -250,6 +253,8 @@ export const txt = {
   findExact: 'Tik su šiais tipais',
   findWho: (name: string) => `Kas turi „${name}“`,
   findWhoNote: 'Visos šios kortos versijos, kurias turi žaidėjai, nuo sunkiausiai ištraukiamos.',
+  findWhoSigned: 'Visos šios kortos kopijos su autografu, kurias turi žaidėjai.',
+  findSignedNote: 'Visos žaidėjų turimos kortos su autografu. Naujos kortos čia atsiranda maždaug po minutės.',
   findNobody: 'Tokios kortos niekas neturi.',
   collectionPoints: 'Kolekcijos taškai',
   pointsAfterSale: 'Kolekcijos taškai po pardavimo',

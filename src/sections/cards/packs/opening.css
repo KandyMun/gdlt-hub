@@ -237,7 +237,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 1.25rem 1rem;
-  --marked: calc(var(--count) * var(--each) + 0.35s); /* when the rarest one is marked */
+  --marked: calc(var(--count) * var(--each) + 0.35s); /* when the best ones are marked */
 }
 .po-item {
   width: min(calc(50% - 0.5rem), 10.8rem);
@@ -304,9 +304,9 @@
   background: linear-gradient(transparent, #171717 0.75rem);
 }
 
-/* The rarest of them: a light behind it and a label over its top edge, once all of
+/* The rarest of them and the signed ones: a light behind and a label over the top edge, once all of
    the cards are there. The others step back until they are pointed at. */
-.po-row[data-marked] .po-item:not([data-rarest]) {
+.po-row[data-marked] .po-item:not([data-best]) {
   filter: brightness(0.5);
   scale: 0.88;
   transition: filter 0.2s, scale 0.2s;
@@ -314,16 +314,16 @@
     po-appear 0.35s calc(var(--i) * var(--each)) backwards,
     po-in-front 0.5s var(--marked) backwards;
 }
-.po-row[data-marked] .po-item:not([data-rarest]):hover {
+.po-row[data-marked] .po-item:not([data-best]):hover {
   filter: none;
   scale: 1;
 }
-.po-item[data-rarest] {
+.po-item[data-best] {
   position: relative;
   isolation: isolate;
 }
 /* It belongs to the part of the card that turns, so it leans together with the card. */
-.po-item[data-rarest] .gc-tilt::before {
+.po-item[data-best] .gc-tilt::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -332,7 +332,7 @@
   box-shadow: 0 0 36px 9px color-mix(in srgb, var(--rarity) 75%, transparent);
   animation: po-fade 0.5s var(--marked) backwards;
 }
-.po-rarest {
+.po-label {
   position: absolute;
   z-index: 20; /* over the card also when it leans towards the pointer */
   top: 0;
@@ -343,6 +343,7 @@
   background: var(--rarity);
   font-size: 0.7rem;
   font-weight: 700;
+  white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -60%);
   animation: po-fade 0.5s var(--marked) backwards;

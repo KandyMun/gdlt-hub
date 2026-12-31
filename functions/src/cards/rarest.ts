@@ -1,7 +1,7 @@
 import { onCall } from 'firebase-functions/v2/https'
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { db } from '../firebase'
-import { CARDS_REGION, exactChance, hasSpecialCard, isRarity, parseCardKey, readSettings, type Copy, type PoolCard } from './rules'
+import { CARDS_REGION, exactChance, hasSpecialCard, isRarity, parseCardKey, readSettings, type Copy, type PoolCard, type Signed } from './rules'
 import { settingsRef } from './store'
 
 // Different cards of every rarity with every combination of types. The site filters them by
@@ -13,12 +13,14 @@ const KEPT = 60_000 // how long a list is used before it is made anew, ms
 interface Rarest {
   players: [uid: string, username: string][]
   cards: [key: string, owners: [player: number, count: number][]][]
+  // Every copy with an autograph, also of cards that aren't among the above.
+  signed: [key: string, copies: [player: number, autograph: string, n: number][]][]
 }
 
 // { at, list }, where `list` is the above as JSON.
 const saved = db.collection('cardStats').doc('rarestByTypes')
 
-interface Owned { key: string; count: number; drawnAt: number }
+interface Owned { key: string; count: number; drawnAt: number; signed: Signed[] }
 
 // The cards of every player as they were last read, kept while this server runs. Whatever
 // changes a player's cards also writes the player's own document (Collection.save), so only
@@ -34,7 +36,7 @@ async function ownedCards(players: QueryDocumentSnapshot[]): Promise<Owned[][]> 
     const stacks = await player.ref.collection('stacks').select('copies').get()
     const cards = stacks.docs.flatMap((d): Owned[] => {
       const copies = (d.data().copies ?? []) as Copy[]
-      return copies.length ? [{ key: d.id, count: copies.length, drawnAt: Math.min(...copies.map((c) => c.drawnAt)) }] : []
+      return copies.length ? [{ key: d.id, count: copies.length, drawnAt: Math.min(...copies.map((c) => c.drawnAt)), signed: copies.flatMap((c) => c.signed ?? []) }] : []
     })
     lastRead.set(player.id, { changed, cards })
     return cards
@@ -57,10 +59,12 @@ async function findRarest(): Promise<Rarest> {
   const owned = await ownedCards(players.docs)
 
   const found = new Map<string, { chance: number; kind: string; owners: { player: number; count: number; drawnAt: number }[] }>()
+  const signed = new Map<string, Rarest['signed'][number][1]>()
   owned.forEach((cards, player) => {
-    for (const { key, count, drawnAt } of cards) {
+    for (const { key, count, drawnAt, signed: marks } of cards) {
       const card = parseCardKey(key)
       if (!card) continue
+      if (marks.length) signed.set(key, [...(signed.get(key) ?? []), ...marks.map((s): [number, string, number] => [player, s.id, s.n])])
       let entry = found.get(key)
       if (!entry) found.set(key, entry = { chance: exactChance(pool, settings, card), kind: `${card.rarity} ${card.types}`, owners: [] })
       entry.owners.push({ player, count, drawnAt })
@@ -78,12 +82,12 @@ async function findRarest(): Promise<Rarest> {
     .map(([key, { owners }]): Rarest['cards'][number] => (
       [key, owners.sort((a, b) => a.drawnAt - b.drawnAt).map((o) => [o.player, o.count])] // who drew it first
     ))
-  return { players: names, cards }
+  return { players: names, cards, signed: [...signed] }
 }
 
 /**
  * The cards that are the hardest to draw among those that somebody has, with their
- * owners, for every rarity and combination of types. Anyone may ask, also without signing in.
+ * owners, for every rarity and combination of types, and all that have an autograph. Anyone may ask, also without signing in.
  *
  * Client: httpsCallable(cardFunctions, 'rarestCards')()
  */

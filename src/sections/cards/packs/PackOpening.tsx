@@ -121,6 +121,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const turned = step.stage === 'card' && !roulette ? cards?.[step.at] : undefined
   const beats = turned ? beatsOf(turned.card) : []
   const { at, fast } = step
+  const [covered, setCovered] = useState('') // the card whose show hides everything under it
   const pace = fast && turned ? paceOf(turned.card, exactChance(pool, settings, turned.card)) : null
   const done = pace === 'quick' ? beats.length : step.done // a quick one has everything at once
   const run = step.run ?? 0
@@ -211,9 +212,13 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `cards` is made anew every time, from these two
   }, [drawn, nth])
 
+  // How many of its types can be seen on the card in front: it turns into a special one only once
+  // its show hides it, and is one already when the show ends.
+  const seen = show && covered !== `${nth} ${at}` ? done - 1 : done
   // How likely the card in front is, with the types it has got so far. 0 when packs no longer hold it.
-  const chance = current ? exactChance(pool, settings, cardAt(current.card, done)) : 0
-  const signed = current && cardAt(current.card, done).signed
+  const chanceAt = (n: number) => (current ? exactChance(pool, settings, cardAt(current.card, n)) : 0)
+  const chance = chanceAt(seen)
+  const signed = current && cardAt(current.card, seen).signed
   const toAll = () => setStep(ALL)
   // The card in front still gets what it was about to; from a finished one it goes on.
   const skip = () => setStep(fast ? ALL
@@ -254,16 +259,16 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
         >
           {current && last === SPECIAL && (
             <SpecialShow
-              key={step.at} {...current} chance={chance}
+              key={step.at} {...current} chance={chanceAt(done)} onCover={() => setCovered(`${nth} ${at}`)}
               onStart={(film) => { own.current?.(); own.current = playOwn(current, SPECIAL, { pitch, film }) }}
               onEnd={() => setStep(next)} onClick={many ? undefined : click} onSkip={() => setStep(next)}
             />
           )}
           <div className="po-scene" onClick={finished ? undefined : click}>
-            {current && <Behind key={step.at} {...current} special={got.includes(SPECIAL)} />}
+            {current && <Behind key={step.at} {...current} special={beats.slice(0, seen).includes(SPECIAL)} />}
             <div className="po-cards">
               {cards?.slice(0, size).map(({ card, level }, i) => {
-                const got = i < step.at ? Infinity : i === step.at ? done : 0
+                const got = i < step.at ? Infinity : i === step.at ? seen : 0
                 const now = cardAt(card, got)
                 const unfolding = i === step.at && last === FULL
                 const spinning = i === step.at && last === SIGNED
@@ -278,7 +283,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
                   >
                     <div className="po-back"><CardView card={card} level={level} faceDown /></div>
                     {/* The finished card is there from the start, so that its pictures have time to load. */}
-                    <div className="po-front" data-hit={i === step.at && last && last !== SHOWN && last !== FULL && !spinning ? got % 2 : undefined}>
+                    <div className="po-front" data-hit={i === step.at && last && last !== SHOWN && last !== FULL && last !== SPECIAL && !spinning ? got % 2 : undefined}>
                       <div style={whole ? undefined : { visibility: 'hidden' }}>
                         <CardView card={card} copyId={card.id} signed={card.signed} level={level} playing={whole && stage === 'card' && i === step.at && last !== SPECIAL} unfolding={whole && unfolding} />
                       </div>
@@ -294,7 +299,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
           </div>
           {/* What the card has got so far. */}
           <p key={`types ${step.at}`} className="po-types">
-            {current && beats.slice(0, done).filter((b) => b !== SHOWN).map((b) => (
+            {current && beats.slice(0, seen).filter((b) => b !== SHOWN).map((b) => (
               <b key={b} data-late={b === SIGNED ? '' : undefined} style={coloursOf(b)}>{b === SIGNED ? txt.signed : CARD_TYPES.find((t) => t.id === b)?.name}</b>
             ))}
           </p>

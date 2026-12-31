@@ -88,7 +88,7 @@ const asSigned = (card: CardId): CardId => ({ ...card, types: signedTypes(card.t
 // Puts drawn cards into a loaded collection as `count` opened packs. It still reads, so it goes
 // before anything the transaction writes.
 export async function addDrawn(tx: Transaction, mine: Collection, { cards, signable }: Drawn, count: number, now: number) {
-  const autographs = await loadAutographs(tx, signable)
+  const autographs = await loadAutographs(tx, signable, { ...mine.owner, at: now })
   mine.openedPacks(count)
   const added = cards.map((drawn) => {
     const signed = autographs.sign(drawn)

@@ -3,11 +3,12 @@ import { hexOf, type Layer } from './design'
 import { useDrawing, useSources } from './drawing'
 import { READY, roomFor } from './effects'
 import { useFont } from './fonts'
-import { forget, paintAll, Painted, rgbaOf, rgbOf, ShadersOn, type ShaderPicture } from './shader'
+import { forget, paintAll, Painted, placedVideo, rgbaOf, rgbOf, ShadersOn, type Painting, type ShaderPicture } from './shader'
 import { drawFrame, drawPicture, drawShape, drawStars, drawText } from './stage'
 
 // A layer with effects on it. The layer itself (`children`) is drawn on a canvas, changed by a
-// shader for each effect, and shown in place of the real one. If any of that isn't possible
+// shader for each effect, and shown in place of the real one. A video goes to the shaders
+// straight, without the canvas. If any of that isn't possible
 // on this device, the layer is simply shown without effects.
 export default function EffectLayer({ layer, text, picture, stars, running, still, seed, rarity, children }: {
   layer: Layer
@@ -69,13 +70,14 @@ export default function EffectLayer({ layer, text, picture, stars, running, stil
   const { ref, drawn } = useDrawing({
     running, still, sources, what, redrawRef: load, code: JSON.stringify(layer.effects.map((e) => [e.kind, e.code])),
     draw(pen, now) {
+      const film = layer.kind === 'picture' && sources.current[0] instanceof HTMLVideoElement ? sources.current[0] : null
       const { width, height } = pen.canvas
       const scale = width / place[0]
       stage.current ??= { canvas: document.createElement('canvas'), holds: '' }
       const { canvas } = stage.current
       const holds = `${width} ${height} ${loaded.current} ${what}`
       const fresh = moves || stage.current.holds !== holds
-      if (fresh) {
+      if (fresh && !film) {
         const to = canvas.getContext('2d')
         if (!to) return false
         canvas.width = width // also clears it
@@ -89,15 +91,26 @@ export default function EffectLayer({ layer, text, picture, stars, running, stil
         return code.trim() ? [{ ...e, code }] : []
       })
       if (!used.length) return false
-      const done = paintAll(pen, used.map((e) => ({
+      const effects = used.map((e): Painting => ({
         ...now, code: e.code, time: now.time * e.speed, seed, power: e.power, place, rarity: rgbOf(rarity),
-        colours: [rgbaOf(colours(e.colour)), rgbaOf(colours(e.colour2))], pictures: [canvas], fresh,
-      })))
-      if (!running) forget(canvas) // many cards stand still in a list: they don't need it any more
+        colours: [rgbaOf(colours(e.colour)), rgbaOf(colours(e.colour2))], pictures: [film ? null : canvas], fresh,
+      }))
+      const done = paintAll(pen, film && layer.kind === 'picture' ? [{ ...effects[0], ...placedVideo(film, layer, room) }, ...effects] : effects)
+      if (film && !done.shift()) return false
+      if (!running) forget(film ?? canvas) // many cards stand still in a list: they don't need it any more
       // The maker's own ones may have mistakes; the others are left out only all together.
       return done.some(Boolean) && done.every((ok, i) => ok || used[i].kind === 'own')
     },
   })
+
+  // The real video isn't seen then, but would still be played.
+  const covered = drawn && running
+  useEffect(() => {
+    const video = covered ? plain.current?.querySelector('video') : null
+    if (!video) return
+    video.pause()
+    return () => { if (video.isConnected) video.play().catch(() => {}) }
+  }, [covered])
 
   return (
     <>

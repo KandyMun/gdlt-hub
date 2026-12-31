@@ -78,11 +78,14 @@ export default function DesignEditor({ saved, level, rarity }: {
   const preview = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [sent, setSent] = useState<{ at: number; text: string }>() // what was saved last
   const [off, setOff] = useState(() => localStorage.getItem(trialKey(saved.id)) !== null)
   const [working, setWorking] = useState<Working>(() => (off ? {} : workingOf(design.layers, {})))
 
   const layer = design.layers.find((l) => l.id === picked)
   const dirty = useMemo(() => asText(design) !== asText(saved.design), [design, saved.design])
+  // The server is older than the site and doesn't know some of the settings.
+  const dropped = sent?.at === saved.updatedAt && sent.text !== asText(saved.design)
   const { undo, redo } = history
 
   // The layers without a shader's mistakes: the preview keeps the last code that worked.
@@ -184,7 +187,8 @@ export default function DesignEditor({ saved, level, rarity }: {
     setBusy(true)
     setError('')
     try {
-      await saveDesign({ id: saved.id, levelId: saved.levelId, design, submit })
+      const { updatedAt } = await saveDesign({ id: saved.id, levelId: saved.levelId, design, submit })
+      setSent({ at: updatedAt, text: asText(design) })
       setRestored(false)
     } catch (e) {
       setError(errorText(e))
@@ -203,6 +207,7 @@ export default function DesignEditor({ saved, level, rarity }: {
         <Button look="main" disabled={busy || (!dirty && (saved.status === 'submitted' || saved.status === 'approved'))} onClick={() => save(true)}>{wtxt.submit}</Button>
         {error && (broken || error !== wtxt.submitBroken) && <p className="w-full text-red-400 text-sm">{error}</p>}
       </div>
+      {dropped && <p className="text-amber-300 text-sm" role="status">{wtxt.dropped}</p>}
       {restored && (
         <p className="text-amber-300 text-sm">
           {wtxt.restored}{' '}

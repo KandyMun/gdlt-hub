@@ -8,7 +8,7 @@ import { play } from '../../shared/sounds/sounds'
 import { useLtclLevels, type LtclLevel } from '../ltcl/ltclLevels'
 import {
   SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, hasSpecialCard, isRarity, parseCardKey, readSettings,
-  type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard,
+  type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard, type Signed,
 } from './rules'
 import { readSignNames, type Autograph, type SignNames } from './special/design'
 
@@ -96,12 +96,16 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
   }
 }
 
-// Autographs that are still in packs, those with the fewest left first.
+// Autographs that are still in packs, those with the fewest left first. One whose cards are all
+// given out is among them a little longer, at the end.
 export interface Signable { id: string; level: CardLevel; autograph: Autograph; left: number }
+const STAYS = 2 * 24 * 60 * 60 * 1000 // ms after the last card
+const lastGot = (a: Autograph) => Math.max(0, ...Object.values(a.got ?? {}).map((g) => g.at))
 const signedOn = (level: CardLevel): Signable[] => (!level.onList || !level.rarity ? [] : Object.entries(level.autographs)
-  .filter(([, a]) => a.open && a.given < a.run)
+  .filter(([, a]) => a.open && (a.given < a.run || Date.now() - lastGot(a) < STAYS))
   .map(([id, autograph]) => ({ id, level, autograph, left: autograph.run - autograph.given })))
-export const signableOf = (levels: Map<number, CardLevel>) => [...levels.values()].flatMap(signedOn).sort((a, b) => a.left - b.left)
+export const signableOf = (levels: Map<number, CardLevel>) => [...levels.values()].flatMap(signedOn)
+  .sort((a, b) => Number(!a.left) - Number(!b.left) || a.left - b.left)
 
 // The pictures to try for a card, best first. A card without one of its own shows the other.
 export function imagesOf(l: CardLevel, full = false): string[] {
@@ -266,6 +270,7 @@ export interface CardOwner {
   uid: string
   username: string
   count: number
+  signed: Signed[] // the autographs on those copies
 }
 export interface OwnedCard {
   key: string
@@ -273,17 +278,26 @@ export interface OwnedCard {
 }
 
 // The hardest cards to draw that somebody has, the hardest first, enough of them for every
-// choice of rarities and types. The server works them out every few minutes. Null while loading, 'failed'
-// when it didn't answer.
-export function useRarest(): OwnedCard[] | 'failed' | null {
-  const [state, setState] = useState<OwnedCard[] | 'failed' | null>(null)
+// choice of rarities and types, and all the signed ones that anybody has. The server works them out
+// every few minutes. Null while loading, 'failed' when it didn't answer.
+export function useRarest(): { cards: OwnedCard[]; signed: OwnedCard[] | 'failed' } | 'failed' | null {
+  const [state, setState] = useState<ReturnType<typeof useRarest>>(null)
   useEffect(() => {
     let gone = false
     rarestCards()
-      .then(({ players, cards }) => cards.map(([key, owners]) => ({
-        key, owners: owners.map(([i, count]) => ({ uid: players[i][0], username: players[i][1], count })),
-      })))
-      .then((cards) => { if (!gone) setState(cards) }, () => { if (!gone) setState('failed') })
+      .then(({ players, cards, signed }) => {
+        const marks = new Map(signed)
+        const marksOf = (key: string, player: number) => (marks.get(key) ?? []).flatMap(([i, id, n]): Signed[] => (i === player ? [{ id, n }] : []))
+        const owner = (i: number, count: number, signed: Signed[]): CardOwner => ({ uid: players[i][0], username: players[i][1], count, signed })
+        return {
+          cards: cards.map(([key, owners]) => ({ key, owners: owners.map(([i, count]) => owner(i, count, marksOf(key, i))) })),
+          // An older server doesn't send them.
+          signed: signed ? signed.map(([key, copies]) => ({
+            key, owners: [...new Set(copies.map(([i]) => i))].map((i) => { const has = marksOf(key, i); return owner(i, has.length, has) }),
+          })) : 'failed' as const,
+        }
+      })
+      .then((found) => { if (!gone) setState(found) }, () => { if (!gone) setState('failed') })
     return () => { gone = true }
   }, [])
   return state
@@ -294,14 +308,14 @@ export function useRarest(): OwnedCard[] | 'failed' | null {
 export function useOwnersOf(levelId: number | undefined, players: CardPlayer[]): OwnedCard[] | 'failed' | null {
   const uids = levelId === undefined ? '' : players.filter((p) => p.levels[levelId] > 0).map((p) => p.uid).sort().join(' ')
   const of = `${levelId} ${uids}`
-  const [state, setState] = useState<{ of: string; cards: [uid: string, key: string, count: number][] | 'failed' }>()
+  const [state, setState] = useState<{ of: string; cards: [uid: string, key: string, copies: Copy[]][] | 'failed' }>()
   useEffect(() => {
     if (levelId === undefined) return
     let gone = false
     const list = uids.split(' ').filter(Boolean)
     Promise.all(list.map(async (uid) => {
       const snap = await getDocs(query(collection(db, 'cardPlayers', uid, 'stacks'), where('levelId', '==', levelId)))
-      return snap.docs.map((d): [string, string, number] => [uid, d.id, (d.data().copies as Copy[]).length])
+      return snap.docs.map((d): [string, string, Copy[]] => [uid, d.id, d.data().copies as Copy[]])
     })).then(
       (found) => { if (!gone) setState({ of: `${levelId} ${uids}`, cards: found.flat() }) },
       () => { if (!gone) setState({ of: `${levelId} ${uids}`, cards: 'failed' }) },
@@ -312,9 +326,9 @@ export function useOwnersOf(levelId: number | undefined, players: CardPlayer[]):
   if (state?.of !== of) return null
   if (state.cards === 'failed') return 'failed'
   const byKey = new Map<string, CardOwner[]>()
-  for (const [uid, key, count] of state.cards) {
+  for (const [uid, key, copies] of state.cards) {
     const username = players.find((p) => p.uid === uid)?.username ?? ''
-    byKey.set(key, [...(byKey.get(key) ?? []), { uid, username, count }])
+    byKey.set(key, [...(byKey.get(key) ?? []), { uid, username, count: copies.length, signed: copies.flatMap((c) => c.signed ?? []) }])
   }
   return [...byKey].map(([key, owners]) => ({ key, owners }))
 }
@@ -404,6 +418,7 @@ export function wakeServer(): void {
 const rarestCards = action<void, {
   players: [uid: string, username: string][]
   cards: [key: string, owners: [player: number, count: number][]][]
+  signed?: [key: string, copies: [player: number, autograph: string, n: number][]][]
 }>('rarestCards')
 const sellCards = action<{ cards: CopyRef[] }, { gained: number; balance: number }>('sellCards')
 const deleteCards = action<{ uid: string; cards: CopyRef[] }, { deleted: number }>('deleteCards')
