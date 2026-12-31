@@ -59,7 +59,7 @@ The browser only asks and shows the result.
 | change the chance under a turned card | `packs/Chance.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
 | change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx` |
 | change the show of a special card | `packs/SpecialShow.tsx` (its length at the top), `packs/show.css`; the maker's own video: `special/ShowField.tsx`, `special/clips.ts` |
-| change how often a pack opens as a roulette | `packs/roulette.ts` |
+| change how often a pack opens as a roulette (now never) | `packs/roulette.ts` |
 | change how many packs can be opened at once | `OPEN_MAX` in `functions/src/cards/rules.ts`; the field: `packs/OpenMany.tsx` |
 | see how packs open without spending anything | on the site: Pakeliai → Administravimas → Peržiūra |
 | change the roulette | what a tile shows: `packs/PackRoulette.tsx`; speed, times and movement: `src/shared/roulette/` (made to be used elsewhere too) |

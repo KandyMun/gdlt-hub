@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.8.3.0.1] - 2026-12-31
+
+### Pakeista
+- Išjungta ruletė pakelių atidarymui, dabar ji nebepasirodo.
+
 ## [v0.8.3] - 2026-12-31
 
 ### Pridėta
