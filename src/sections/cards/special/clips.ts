@@ -1,6 +1,7 @@
 import { trackTime } from '../../../shared/sounds/sounds'
 import { uploadCardMedia } from '../data'
-import { SHOW_SECONDS, type Clip, type Show, type Sound } from './design'
+import { addressOf, fileOf, wholeOf } from './files'
+import { isLight, SHOW_SECONDS, type Clip, type Design, type Show, type Sound } from './design'
 
 // Videos and GIFs over the whole screen that makers give to their special cards. They are stored
 // as plain files and go straight from the storage to the browser, never through a function.
@@ -94,6 +95,9 @@ export const hasSound = (clip: Clip | null | undefined) => !!clip && clip.sound 
 export const filmHasSound = (show: Show | null) => hasSound(show?.wide) || hasSound(show?.tall)
 const isHeard = (show: Show, clip: Clip) => show.heard && hasSound(clip)
 
+// Whether it is read whole before it begins: for its sound, and the server's light versions always.
+const isWhole = (show: Show, clip: Clip) => isHeard(show, clip) || isLight(clip.src)
+
 // The sound of the video, if that is what the maker chose. It is played as any other sound of a
 // card and the video itself stays silent, because phones let a page start only silent videos.
 export async function soundOfClip(show: Show, clip: Clip): Promise<Sound | null> {
@@ -105,12 +109,30 @@ export async function soundOfClip(show: Show, clip: Clip): Promise<Sound | null>
 // it is played again; the next one takes the file from what the browser has kept.
 interface Video { video: HTMLVideoElement; ready: Promise<unknown> }
 const videos = new Map<string, Video>()
-const files = new Map<string, Promise<Blob | null>>()
-const wholes = new Map<string, Promise<string | null>>()
 
 export function prepareClip(show: Show, clip: Clip) {
   if (clip.gif) fileOf(clip.src)
-  else videoOf(clip.src, isHeard(show, clip))
+  else videoOf(clip.src, isWhole(show, clip))
+}
+
+// The videos on a special card itself, so that they are there when it comes out.
+const AHEAD = 4 // as many are kept
+const ahead = new Map<string, HTMLVideoElement>()
+export function prepareFace(design: Design) {
+  for (const l of design.layers) {
+    if (l.kind !== 'picture' || !l.video || l.hidden || ahead.has(l.src)) continue
+    if (isLight(l.src)) { addressOf(l.src); continue }
+    const video = document.createElement('video')
+    video.muted = true
+    video.preload = 'auto'
+    video.src = l.src
+    ahead.set(l.src, video)
+    if (ahead.size <= AHEAD) continue
+    const [oldest, left] = [...ahead][0]
+    left.removeAttribute('src')
+    left.load()
+    ahead.delete(oldest)
+  }
 }
 
 const keyOf = (src: string, whole: boolean) => `${whole} ${src}`
@@ -133,33 +155,12 @@ function videoOf(src: string, whole: boolean): Video {
   return made
 }
 
-function wholeOf(src: string): Promise<string | null> {
-  let whole = wholes.get(src)
-  if (!whole) {
-    whole = fileOf(src).then((file) => file && URL.createObjectURL(file))
-    whole.then((address) => { if (!address) wholes.delete(src) })
-    wholes.set(src, whole)
-  }
-  return whole
-}
-
-// Null when the storage doesn't let the page read it (the CORS setting in README.md).
-function fileOf(src: string): Promise<Blob | null> {
-  let file = files.get(src)
-  if (!file) {
-    file = fetch(src).then((answer) => (answer.ok ? answer.blob() : null)).catch(() => null)
-    file.then((blob) => { if (!blob) files.delete(src) })
-    files.set(src, file)
-  }
-  return file
-}
-
 // `start` puts it into `place`, has it ready on its first picture and tells how many seconds it
 // takes: null when it can't be played, or not in `wait` seconds. `go` plays it.
 export interface Film { start: (place: HTMLElement, wait: number) => Promise<number | null>; go: () => void; stop: () => void }
 
 export function openClip(show: Show, clip: Clip): Film {
-  const film = clip.gif ? gifFilm(clip) : videoFilm(clip, isHeard(show, clip))
+  const film = clip.gif ? gifFilm(clip) : videoFilm(clip, isWhole(show, clip))
   let stopped = false
   const stop = () => {
     if (!stopped) film.stop()

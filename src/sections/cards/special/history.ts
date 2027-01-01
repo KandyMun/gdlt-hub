@@ -17,6 +17,10 @@ export function useHistory<T>(first: T) {
         return { past: same ? h.past : [...h.past, h.now].slice(-KEPT), now: to(h.now), next: [], mark, at }
       })
     },
+    // Somebody else's change goes into all of it, so that undoing takes back only one's own.
+    rebase(to: (state: T) => T) {
+      setAll((h) => ({ ...h, past: h.past.map(to), now: to(h.now), next: h.next.map(to) }))
+    },
     undo: all.past.length === 0 ? undefined : () => setAll((h) => (
       h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, next: [h.now, ...h.next], mark: '', at: 0 } : h)),
     redo: all.next.length === 0 ? undefined : () => setAll((h) => (

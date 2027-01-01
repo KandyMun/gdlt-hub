@@ -287,12 +287,13 @@ service cloud.firestore {
                       && request.resource.data.favorite is bool;
       }
     }
-    // Special cards made in the workshop. Anyone with the link can see a design; only its
-    // maker and staff can list them.
+    // Special cards made in the workshop. Anyone with the link can see a design; only those who
+    // make it and staff can list them.
     match /cardDesigns/{id} {
       allow get: if true;
       allow list: if isSignedIn() && (resource.data.authorUid == request.auth.uid || isAdmin()
-                  || hasRole('list-admin') || hasRole('list-moderator'));
+                  || hasRole('list-admin') || hasRole('list-moderator')
+                  || request.auth.uid in resource.data.peopleUids);
       allow write: if false;
     }
     match /cardSpecials/{levelId} {

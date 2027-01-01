@@ -49,7 +49,10 @@ const secondsOf = (nth: number) => (nth > 0 ? NEXT_SECONDS : SECONDS)
 // `done`: how many of its types the card has got already (beats.ts)
 // `fast`: the animation was skipped, so there is only card after card, also between packs
 // `run`: how many quick cards in a row went before this one
-interface Step { nth: number; stage: 'tear' | 'out' | 'ready' | 'card' | 'all'; at: number; done: number; fast?: boolean; run?: number }
+// `leap`: everything up to the end of the pack or of them all is skipped, but for the shows of special cards
+// `early`: all was skipped before the server had answered
+interface Step { nth: number; stage: 'tear' | 'out' | 'ready' | 'card' | 'all'; at: number; done: number; fast?: boolean; run?: number; leap?: Leap; early?: boolean }
+type Leap = 'pack' | 'all'
 const ALL: Step = { nth: 0, stage: 'all', at: 0, done: 0 }
 
 const afterPack = (nth: number, packs: number): Step => (nth + 1 < packs ? { nth: nth + 1, stage: 'tear', at: 0, done: 0 } : ALL)
@@ -88,7 +91,8 @@ function Behind({ card, level, special }: { card: DrawnCard; level: CardLevel; s
 // last card of one. With one pack, a click during a movement hurries to the next part; with
 // several, only the buttons skip anything. A card gets its types one after another, a special
 // one with a show of its own, and a signed one turns around for its autograph. Skipping turns the rest over quickly, one after another, and
-// stops at the rare ones (paceOf in beats.ts); skipping once more shows all of them. Give it a new `key` for every opening, so that it starts from
+// stops at the rare ones (paceOf in beats.ts); skipping once more shows all of them. Whatever is
+// skipped, every special card still gets its show. Give it a new `key` for every opening, so that it starts from
 // the beginning.
 export default function PackOpening({ pack, size, packs = 1, cards: drawn, levels, settings, roulette, replay, onClose, children }: {
   pack: PackLook
@@ -126,7 +130,21 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const done = pace === 'quick' ? beats.length : step.done // a quick one has everything at once
   const run = step.run ?? 0
   const nextRun = pace === 'quick' ? run + 1 : 0
-  const next = after({ ...step, done }, count, packs, beats.length, nextRun)
+  // Skips to the next special card whose show hasn't begun, or to the end when there is none.
+  const leapOver = (how: Leap): Step => {
+    if (!drawn) return { ...ALL, early: true }
+    for (let n = nth; n < (how === 'pack' ? nth + 1 : packs); n++) {
+      const pack = shown(drawn.slice(n * each, (n + 1) * each)) ?? []
+      for (let i = n === nth && step.stage === 'card' ? at : 0; i < pack.length; i++) {
+        const begins = beatsOf(pack[i].card).indexOf(SPECIAL) + 1
+        if (begins && !(n === nth && step.stage === 'card' && i === at && done >= begins)) return { nth: n, stage: 'card', at: i, done: begins, fast, leap: how }
+      }
+    }
+    return how === 'pack' ? afterPack(nth, packs) : ALL
+  }
+  if (step.early && drawn) setStep(leapOver('all'))
+  const next = step.leap && done >= beats.length ? leapOver(step.leap)
+    : { ...after({ ...step, done }, count, packs, beats.length, nextRun), leap: step.leap }
   const stage = cards || (step.stage === 'tear' && !roulette) ? step.stage : 'wait'
   const current = stage === 'card' ? cards?.[step.at] : undefined
 
@@ -181,12 +199,13 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
 
   // The types that the card in front still has to get.
   const left = beats.length - done
+  const { leap } = step
   const wait = done === 0 ? SECONDS.turn + SECONDS.rest : SECONDS.type
   const show = beats[done - 1] === SPECIAL // it says itself when it ends
   useEffect(() => {
     if (left <= 0 || show) return
-    return inTime(() => setStep({ nth, stage: 'card', at, done: done + 1, fast }), wait)
-  }, [left, wait, show, nth, at, done, fast, inTime])
+    return inTime(() => setStep({ nth, stage: 'card', at, done: done + 1, fast, leap }), wait)
+  }, [left, wait, show, nth, at, done, fast, leap, inTime])
 
   // After skipping, the next card comes by itself.
   const stay = left > 0 || !pace || pace === 'hand' ? 0
@@ -219,9 +238,9 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   const chanceAt = (n: number) => (current ? exactChance(pool, settings, cardAt(current.card, n)) : 0)
   const chance = chanceAt(seen)
   const signed = current && cardAt(current.card, seen).signed
-  const toAll = () => setStep(ALL)
+  const toAll = () => setStep(roulette || replay ? ALL : leapOver('all'))
   // The card in front still gets what it was about to; from a finished one it goes on.
-  const skip = () => setStep(fast ? ALL
+  const skip = () => setStep(fast || leap === 'all' ? leapOver('all')
     : step.stage !== 'card' ? { nth, stage: 'card', at: 0, done: 0, fast: true }
       : left > 0 ? { ...step, fast: true } : after({ ...step, fast: true }, count, packs, beats.length))
   const last = done > 0 && pace !== 'quick' ? beats[done - 1] : undefined // what it has just got
@@ -229,6 +248,7 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
   // Before a card gets its first type nothing gives away that it will.
   const label = replay ? (left > 0 ? txt.hurry : txt.close) : stage !== 'card' ? txt.turnFirst
     : left > 0 && done > 0 ? txt.hurry
+      : leap ? (next.stage === 'all' ? txt.toAll : next.nth !== nth && leap === 'pack' ? txt.nextPack : txt.nextCard)
       : step.at + 1 < count ? txt.nextCard : nth + 1 < packs ? txt.nextPack : txt.toAll
   const finished = !!replay && left === 0
   const over = !!replay && step.stage === 'all'
@@ -315,8 +335,8 @@ export default function PackOpening({ pack, size, packs = 1, cards: drawn, level
             <Button look="main" disabled={!waits} onClick={click}>
               {label}
             </Button>
-            {many && !fast && nth + 1 < packs && <Button disabled={!loaded} onClick={() => setStep(afterPack(nth, packs))}>{txt.skipPack}</Button>}
-            {replay ? <Button onClick={replay.again}>{txt.replayAgain}</Button> : <Button onClick={skip}>{fast ? txt.toAll : many ? txt.skipPacks : txt.skipAll}</Button>}
+            {many && !fast && leap !== 'all' && nth + 1 < packs && <Button disabled={!loaded} onClick={() => setStep(leapOver('pack'))}>{txt.skipPack}</Button>}
+            {replay ? <Button onClick={replay.again}>{txt.replayAgain}</Button> : !(leap && label === txt.toAll) && <Button onClick={skip}>{fast || leap === 'all' ? txt.toAll : many ? txt.skipPacks : txt.skipAll}</Button>}
           </div>
         </div>
       )}

@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.8.3.4] - 2027-01-01
+
+### Pridėta
+- „Dirbtuvėse“ prie specialios kortos ar autografo galima dirbti keliese, iki 10 pagalbininkų: pakeitimai matomi iš karto, o kortos informacijos lange rodomi visų prisidėjusių vardai.
+- Mainuose galima paprašyti keitimų ir parašyti, ko norėtum: siuntėjas pataiso tą patį pasiūlymą ir išsiunčia iš naujo.
+- „Dirbtuvėse“ rodoma, kas priėmė pateiktą darbą.
+
+### Pakeista
+- Mainai rodomi tvarkingu sąrašu: matosi jų būsena, žaidėjas ir kiek kortų atiduodi bei gauni. Paspaudus atsidaro langas su didelėmis, įskaitomomis kortomis, jų sąrašu ir abiejų pusių verte. Paspaudus pranešimą apie mainus, atsidaro būtent jie.
+- Specialių kortų animacijos sklandesnės ir lėtame internete: patvirtintų kortų video automatiškai suspaudžiami, o kol jie kraunasi, matosi nejudantis kortos vaizdas.
+- Specialios kortos animacija parodoma net ir praleidus visas kitas animacijas, o atidarytų kortų sąraše speciali korta visada pažymėta.
+- „Dirbtuvės“ suskirstytos į skirtukus, darbus galima filtruoti pagal rūšį, o peržiūros laukiantis tavo darbas atsidaro be redaktoriaus.
+- Žvaigždute pažymėtų kortų nebegalima parduoti, taip pat ir jų dublikatų.
+- Autografą gali gauti iki 10 kortų. Anksčiau patvirtintų autografų tiražas nesikeičia.
+- Ant specialios kortos dedamas failas turi būti ne didesnis nei pati korta (660×924 pikselių) ir užimti iki 4 MB.
+- Sustiprinta svetainės apsauga nuo šlamšto.
+
+### Pataisyta
+- Specialių kortų peržiūra nebestringa iškart ją paleidus, o kortos vaizdas pasirodo visas.
+
 ## [v0.8.3.3] - 2026-12-31
 
 ### Pridėta

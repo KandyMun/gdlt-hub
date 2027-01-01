@@ -23,6 +23,7 @@ import { readSignNames, type Autograph, type SignNames } from './special/design'
 export interface MadeBy {
   designId: string
   authorName: string
+  others?: string[] // who made it together with the author; missing in the first ones
 }
 
 // What staff saved for a level (`cards/{levelId}`).
@@ -187,6 +188,9 @@ export function usePlayer(uid: string | undefined) {
   const current = state?.uid === uid ? state : undefined
   return { player: current?.player ?? null, loaded: !uid || !!current }
 }
+
+// Points of somebody's collection. Someone who has no cards yet isn't among the players.
+export const scoreOf = (players: CardPlayer[], uid: string) => players.find((p) => p.uid === uid)?.score ?? 0
 
 export function usePlayers() {
   const [players, setPlayers] = useState<CardPlayer[] | null>(null)
@@ -356,31 +360,38 @@ export interface Trade {
   toName: string
   give: CopyRef[]
   want: CopyRef[]
-  status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+  status: 'pending' | 'changes' | 'accepted' | 'declined' | 'cancelled'
+  note?: string | null // what the receiver wants to be different
   createdAt: number
+  changedAt?: number // when changes were asked for, or it was offered again
   resolvedAt: number | null
   points?: { from: PointChange; to: PointChange } // what it did to the points, once accepted
 }
 
-function useTradeQuery(uid: string | undefined, pendingOnly: boolean, max: number) {
+function useTradeQuery(uid: string | undefined, status: Trade['status'] | null, max: number) {
   const [state, setState] = useState<{ uid: string; trades: Trade[] }>()
   useEffect(() => {
     if (!uid) return
     // Trade ids sort newest first, which is the order Firestore returns them in.
     const mine = where('participants', 'array-contains', uid)
-    const q = pendingOnly
-      ? query(collection(db, 'cardTrades'), mine, where('status', '==', 'pending'), limit(max))
+    const q = status
+      ? query(collection(db, 'cardTrades'), mine, where('status', '==', status), limit(max))
       : query(collection(db, 'cardTrades'), mine, limit(max))
     return onSnapshot(q, (snap) => {
       setState({ uid, trades: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Trade) })
     })
-  }, [uid, pendingOnly, max])
+  }, [uid, status, max])
   const current = state?.uid === uid ? state : undefined
   return { trades: current?.trades ?? [], loaded: !uid || !!current }
 }
 
-export const usePendingTrades = (uid: string | undefined) => useTradeQuery(uid, true, 200)
-export const useRecentTrades = (uid: string | undefined) => useTradeQuery(uid, false, 40)
+export const usePendingTrades = (uid: string | undefined) => useTradeQuery(uid, 'pending', 200)
+export const useTradesToChange = (uid: string | undefined) => useTradeQuery(uid, 'changes', 200)
+export const useRecentTrades = (uid: string | undefined) => useTradeQuery(uid, null, 40)
+// The version of an offer, which changes when it is offered again with other cards.
+export const versionOf = (t: Trade) => t.changedAt ?? t.createdAt
+// A short name of a trade, easy to say to the other player.
+export const tradeNumber = (t: Trade) => `#${t.id.slice(-6).toUpperCase()}`
 
 // ─── Actions, all decided by the server ──────────────────────────────────────
 
@@ -423,9 +434,9 @@ const rarestCards = action<void, {
 const sellCards = action<{ cards: CopyRef[] }, { gained: number; balance: number }>('sellCards')
 const deleteCards = action<{ uid: string; cards: CopyRef[] }, { deleted: number }>('deleteCards')
 export const createTrade =
-  action<{ toUid: string; give: CopyRef[]; want: CopyRef[] }, { id: string }>('createCardTrade')
+  action<{ toUid: string; give: CopyRef[]; want: CopyRef[]; id?: string }, { id: string }>('createCardTrade')
 export const answerTrade =
-  action<{ id: string; answer: 'accept' | 'decline' | 'cancel' }, { ok: boolean }>('answerCardTrade')
+  action<{ id: string; answer: 'accept' | 'decline' | 'cancel' | 'change'; note?: string; seen?: number }, { ok: boolean }>('answerCardTrade')
 
 // The server takes SELL_MAX copies at a time.
 async function inParts(cards: CopyRef[], run: (part: CopyRef[]) => Promise<unknown>) {

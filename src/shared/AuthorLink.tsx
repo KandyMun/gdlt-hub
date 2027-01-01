@@ -14,6 +14,11 @@ export function AuthorName({ handle }: { handle: string }) {
   return <>{useDisplayName(handle)}</>
 }
 
+// The same for several people, one after another.
+export function AuthorNames({ handles }: { handles: string[] }) {
+  return <>{handles.map((h, i) => <span key={h}>{i > 0 && ', '}<AuthorName handle={h} /></span>)}</>
+}
+
 // Avatar + display name, linking to the profile by its (immutable) handle.
 // Routing and lookups stay keyed on `handle`; only the shown text is the
 // user's chosen display name.

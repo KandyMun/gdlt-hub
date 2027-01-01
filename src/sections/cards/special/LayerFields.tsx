@@ -1,10 +1,11 @@
-import { uploadCardMedia, type CardLevel } from '../data'
+import type { CardLevel } from '../data'
 import { Button, Select, inputCls } from '../ui'
 import { Check, Colour, Num } from './controls'
 import EffectFields from './EffectFields'
 import { ALIGNS, BLENDS, CARD_H, CARD_W, FITS, FONTS, FRAME_EFFECTS, LEVEL_PICTURE, type Layer, type LayerKind, type LayerOf } from './design'
 import { EXAMPLES, FRAME_EXAMPLES } from './examples'
 import { FONT_FILES, missingIn, uploadFont, useFont } from './fonts'
+import { uploadOnCard } from './pictures'
 import ShaderCode from './ShaderCode'
 import { wtxt } from './text'
 import Upload from './Upload'
@@ -106,7 +107,7 @@ function Picture({ layer, onChange }: { layer: LayerOf<'picture'>; onChange: (se
   return (
     <Upload
       label={wtxt.file} accept="image/*,video/mp4,video/webm" hint={wtxt.fileHint}
-      onFile={async (file, uid) => onChange({ src: await uploadCardMedia(file, uid, true), video: file.type.startsWith('video/') })}
+      onFile={async (file, uid) => onChange({ src: await uploadOnCard(file, uid), video: file.type.startsWith('video/') })}
     >
       {layer.src !== LEVEL_PICTURE && (
         <Button className="px-3 py-1.5" onClick={() => onChange({ src: LEVEL_PICTURE, video: false })}>{wtxt.levelPicture}</Button>

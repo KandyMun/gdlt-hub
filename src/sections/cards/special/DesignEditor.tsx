@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CardLevel } from '../data'
 import { RARITIES } from '../rules'
-import { errorText } from '../text'
 import { Button, panelCls } from '../ui'
 import CardView from '../CardView'
 import Align, { CARD } from './Align'
@@ -9,7 +8,7 @@ import Arrange from './Arrange'
 import { boxOf, CARD_BOX, lineUp, type Way } from './lines'
 import { Check, Colour, Num } from './controls'
 import { codesOf, newLayer, readDesign, type Design, type Layer, type LayerKind, type LayerOf, withCodes } from './design'
-import { saveDesign, type SavedSpecial } from './designs'
+import { namesWait, saveDesign, type SavedSpecial } from './designs'
 import { useHistory } from './history'
 import LayerFields, { type Tab } from './LayerFields'
 import LayerList from './LayerList'
@@ -20,19 +19,22 @@ import ShowField, { PlayShow, ShowSound } from './ShowField'
 import SoundField from './SoundField'
 import { wtxt } from './text'
 import TitleField from './TitleField'
+import { mergeDesign, readOwnDesign, useTogether } from './together'
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 const asText = (d: Design) => JSON.stringify(readDesign(d))
 
 // ─── What this browser remembers ─────────────────────────────────────────────
 
-// Unsaved changes, in case the page is closed. `base` is the saved version they were made to.
+// Unsaved changes, in case the page is closed. `base` is the saved version they were made to, and
+// `from` is what it was like, as somebody else may have changed it since.
 const keptKey = (id: string) => `card-design ${id}`
 function readKept(saved: SavedSpecial): Design | null {
   try {
-    const { base, design } = JSON.parse(localStorage.getItem(keptKey(saved.id)) ?? '') as { base: number; design: unknown }
-    const kept = readDesign(design)
-    return base === saved.updatedAt && kept && asText(kept) !== asText(saved.design) ? kept : null
+    const { base, from, design } = JSON.parse(localStorage.getItem(keptKey(saved.id)) ?? '') as { base: number; from?: unknown; design: unknown }
+    const [old, mine] = [readDesign(from), readDesign(design)]
+    const kept = base === saved.updatedAt ? mine : old && mine && mergeDesign(old, saved.design, mine)
+    return kept && asText(kept) !== asText(saved.design) ? kept : null
   } catch {
     return null
   }
@@ -49,6 +51,9 @@ function keep(key: string, value: string | null) {
 const trialKey = (id: string) => `card-shader-trial ${id}`
 const TRIAL = 2500 // ms
 
+// Whether this browser may run the shaders of somebody who added this member to their design.
+const trustKey = (id: string) => `card-shaders-of-others ${id}`
+
 // The code of each shader that was last seen working, by its name (codesOf).
 type Working = Record<string, string>
 const workingOf = (layers: Layer[], before: Working): Working =>
@@ -61,10 +66,11 @@ const workingOf = (layers: Layer[], before: Working): Working =>
 
 // Where the maker of a special card puts it together: the layers, the card itself, and the
 // settings of the picked layer.
-export default function DesignEditor({ saved, level, rarity }: {
+export default function DesignEditor({ saved, level, rarity, own }: {
   saved: SavedSpecial
   level: CardLevel
   rarity: string // the card is shown with this one
+  own: boolean // not one they were added to
 }) {
   const [kept] = useState(() => readKept(saved))
   const history = useHistory(kept ?? saved.design)
@@ -76,16 +82,15 @@ export default function DesignEditor({ saved, level, rarity }: {
   const [effects, setEffects] = useState<keyof typeof wtxt.effectsWays>('play') // only here, not on the card
   const [alignTo, setAlignTo] = useState(CARD) // stays when another layer is picked
   const preview = useRef<HTMLDivElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [sent, setSent] = useState<{ at: number; text: string }>() // what was saved last
-  const [off, setOff] = useState(() => localStorage.getItem(trialKey(saved.id)) !== null)
+  const { base, dirty, dropped, busy, error, setError, save } = useTogether({
+    saved, theirs: saved.design, now: design, read: readOwnDesign, merge: mergeDesign, rebase: history.rebase, hold: restored,
+    send: (value, submit, base) => saveDesign({ id: saved.id, levelId: saved.levelId, design: value, submit, base }).then((done) => { setRestored(false); return done }),
+  })
+  const [foreign, setForeign] = useState(() => !own && localStorage.getItem(trustKey(saved.id)) === null)
+  const [off, setOff] = useState(() => foreign || localStorage.getItem(trialKey(saved.id)) !== null)
   const [working, setWorking] = useState<Working>(() => (off ? {} : workingOf(design.layers, {})))
 
   const layer = design.layers.find((l) => l.id === picked)
-  const dirty = useMemo(() => asText(design) !== asText(saved.design), [design, saved.design])
-  // The server is older than the site and doesn't know some of the settings.
-  const dropped = sent?.at === saved.updatedAt && sent.text !== asText(saved.design)
   const { undo, redo } = history
 
   // The layers without a shader's mistakes: the preview keeps the last code that worked.
@@ -112,15 +117,9 @@ export default function DesignEditor({ saved, level, rarity }: {
   }, [working, off, saved.id])
 
   useEffect(() => {
-    const timer = setTimeout(() => keep(keptKey(saved.id), dirty ? JSON.stringify({ base: saved.updatedAt, design }) : null), 400)
+    const timer = setTimeout(() => keep(keptKey(saved.id), dirty ? JSON.stringify({ base: base.at, from: base.value, design }) : null), 400)
     return () => clearTimeout(timer)
-  }, [design, dirty, saved.id, saved.updatedAt])
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
-    addEventListener('beforeunload', ask)
-    return () => removeEventListener('beforeunload', ask)
-  }, [dirty])
+  }, [design, dirty, saved.id, base])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -182,19 +181,7 @@ export default function DesignEditor({ saved, level, rarity }: {
   }
 
   const broken = design.layers.some((l) => !l.hidden && codesOf(l).some(([, code]) => check(code)?.length !== 0))
-  async function save(submit = false) {
-    if (submit && broken) return setError(wtxt.submitBroken)
-    setBusy(true)
-    setError('')
-    try {
-      const { updatedAt } = await saveDesign({ id: saved.id, levelId: saved.levelId, design, submit })
-      setSent({ at: updatedAt, text: asText(design) })
-      setRestored(false)
-    } catch (e) {
-      setError(errorText(e))
-    }
-    setBusy(false)
-  }
+  const renamed = saved.status === 'approved' && namesWait(saved, level)
 
   const tab = (on: boolean) => `px-3 py-1.5 rounded-lg text-sm font-medium ${on ? 'bg-violet-600 text-white' : 'text-neutral-400 hover:text-white'}`
   return (
@@ -204,7 +191,7 @@ export default function DesignEditor({ saved, level, rarity }: {
         <Button disabled={!redo} onClick={redo}>↷ {wtxt.redo}</Button>
         <span className={`text-sm ml-auto ${dirty ? 'text-amber-300' : 'text-neutral-500'}`}>{dirty ? wtxt.unsaved : wtxt.saved}</span>
         <Button look="good" disabled={busy || !dirty} onClick={() => save()}>{busy ? wtxt.saving : wtxt.save}</Button>
-        <Button look="main" disabled={busy || (!dirty && (saved.status === 'submitted' || saved.status === 'approved'))} onClick={() => save(true)}>{wtxt.submit}</Button>
+        <Button look="main" disabled={busy || (!dirty && !renamed && (saved.status === 'submitted' || saved.status === 'approved'))} onClick={() => (broken ? setError(wtxt.submitBroken) : save(true))}>{wtxt.submit}</Button>
         {error && (broken || error !== wtxt.submitBroken) && <p className="w-full text-red-400 text-sm">{error}</p>}
       </div>
       {dropped && <p className="text-amber-300 text-sm" role="status">{wtxt.dropped}</p>}
@@ -214,10 +201,10 @@ export default function DesignEditor({ saved, level, rarity }: {
           <button type="button" className="underline hover:text-white" onClick={() => { history.change(() => saved.design); setRestored(false) }}>{wtxt.discard}</button>
         </p>
       )}
-      {off && (
+      {off && (!foreign || design.layers.some((l) => codesOf(l).length > 0)) && (
         <p className="text-amber-300 text-sm">
-          {wtxt.shadersOff}{' '}
-          <button type="button" className="underline hover:text-white" onClick={() => { setOff(false); setWorking(workingOf(design.layers, {})) }}>{wtxt.shadersOn}</button>
+          {foreign ? wtxt.shadersForeign : wtxt.shadersOff}{' '}
+          <button type="button" className="underline hover:text-white" onClick={() => { keep(trustKey(saved.id), '1'); setForeign(false); setOff(false); setWorking(workingOf(design.layers, {})) }}>{wtxt.shadersOn}</button>
         </p>
       )}
 

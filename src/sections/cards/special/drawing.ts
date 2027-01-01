@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { finish, forget, isLoaded, openSource, type ShaderPicture, type Source } from './shader'
+import { useHeld } from './onstage'
+import { closeSource, finish, isLoaded, openSource, type ShaderPicture, type Source } from './shader'
 
 // What everything drawn by shaders on a card shares: loading its pictures, and drawing it
 // again while the card moves. Used by ShaderLayer.tsx and EffectLayer.tsx.
@@ -9,6 +10,7 @@ const SLOW = 40 // ms: one that takes longer is drawn smaller, if that makes it 
 const HOPELESS = 150 // ms: one that takes this long even when it is the smallest stands still
 const STUCK = 400 // ms: after two frames in a row this slow it stands still at once
 const SMALLEST = 0.25 // of the full size
+const TIMES = 8 // frames timed before deciding anything; half of that is enough for one that is slow
 const AREA = 17_000 // pixels: Firefox keeps a smaller canvas off the graphics card, and copying to it takes 10 ms and more
 
 // Everything that moves on the page takes turns. With many of them each moves less smoothly,
@@ -39,6 +41,20 @@ function join(m: Mover) {
 }
 const leave = (m: Mover) => { movers = movers.filter((x) => x !== m) }
 
+// How large each drawing can be here and how long it takes, kept while the page is open: finding
+// that out looks bad, so the same card shown again, such as in its show, doesn't start over.
+// `before`: ms it took when it was larger. `settled`: drawing it smaller doesn't help.
+interface Pace { quality: number; before: number; settled: boolean; cost: number }
+const paces = new Map<string, Pace>()
+function paceOf(canvas: HTMLCanvasElement, card: HTMLElement, code: string): Pace {
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight]
+  const part = (a: number, b: number) => (a / Math.max(b, 1)).toFixed(1)
+  const key = `${Math.round(Math.log2(Math.max(w * h, 1)))} ${part(w, card.clientWidth)} ${part(h, card.clientHeight)} ${code}`
+  const kept = paces.get(key) ?? { quality: 1, before: 0, settled: false, cost: 0 }
+  paces.set(key, kept)
+  return kept
+}
+
 // Loads the pictures. Videos play only while the card does (useDrawing).
 export function useSources(pictures: (ShaderPicture | null)[], onLoad: () => void) {
   const sources = useRef<(Source | null)[]>([])
@@ -50,12 +66,7 @@ export function useSources(pictures: (ShaderPicture | null)[], onLoad: () => voi
     sources.current = made
     return () => {
       sources.current = []
-      for (const el of made) {
-        if (!el) continue
-        forget(el)
-        if (el instanceof HTMLVideoElement) el.pause()
-        el.removeAttribute('src')
-      }
+      for (const el of made) if (el) closeSource(el)
     }
   }, [wanted])
   return sources
@@ -84,16 +95,17 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
   useEffect(() => { latest.current = draw })
   const time = useRef(still)
   const [drawn, setDrawn] = useState(false)
-  // `before`: ms it took when it was larger. `settled`: drawing it smaller doesn't help.
-  const pace = useRef({ code, quality: 1, before: 0, settled: false })
+  const held = useHeld()
+  const waits = useRef(held)
+  const goOn = useRef(() => {})
 
   useEffect(() => {
     const canvas = ref.current
     const card = canvas?.closest<HTMLElement>('.gc')
     const pen = canvas?.getContext('2d')
     if (!canvas || !card || !pen) return
-    if (pace.current.code !== code) pace.current = { code, quality: 1, before: 0, settled: false }
-    const size = pace.current
+    let size = paceOf(canvas, card, code)
+    let skip = 1 // frames not timed: the first one of each size also gets things ready
     let stuck = 0
     let last = 0
     let shown = false
@@ -114,7 +126,13 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       return ok
     }
     function resize() {
-      if (!canvas) return
+      if (!canvas || !card) return
+      const now = paceOf(canvas, card, code)
+      if (now !== size) {
+        size = now
+        mover.cost = size.cost
+        timed = []
+      }
       const w = canvas.clientWidth * Math.min(2, devicePixelRatio)
       const scale = Math.min(1, 900 / Math.max(w, 1)) * size.quality
       const h = canvas.clientHeight * Math.min(2, devicePixelRatio)
@@ -125,9 +143,9 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       canvas.height = height
       once()
     }
-    const mover: Mover = { turn, cost: 0 }
+    const mover: Mover = { turn, cost: size.cost }
     function turn(now: number): boolean {
-      if (!card || !shown) return false
+      if (!card || !shown || waits.current) return false
       const passed = last ? Math.min(0.25, (now - last) / 1000) : 0
       last = now
       time.current += passed
@@ -136,8 +154,10 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       const near = 1 - Math.exp(-passed * 10) // follows a little late, so it flows instead of jumping
       pointer = [pointer[0] + (place('--x') - pointer[0]) * near, pointer[1] + (place('--y') - pointer[1]) * near]
       hover += ((live ? 1 : 0) - hover) * near
-      // Times a few frames now and then. What the others drew has to be finished first.
-      const timing = Math.floor(time.current * 2) % 4 === 0
+      // Times the first frames, all of them until its size is found, and later a few now and then.
+      // What the others drew has to be finished first.
+      const finding = !size.cost || (size.cost > SLOW && !size.settled && size.quality > SMALLEST)
+      const timing = finding || Math.floor(time.current * 2) % 4 === 0
       if (timing) finish()
       const start = performance.now()
       if (!once()) return false
@@ -146,11 +166,12 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       const took = performance.now() - start
       stuck = took > STUCK ? stuck + 1 : 0 // getting ready for the first one may take long
       if (stuck > 1) return false
+      if (skip > 0) { skip--; return true }
       timed.push(took)
-      if (timed.length < 8) return true
-      const typical = timed.sort((a, b) => a - b)[4]
+      if (timed.length < (took > SLOW ? TIMES / 2 : TIMES)) return true
+      const typical = timed.sort((a, b) => a - b)[timed.length >> 1]
       timed = []
-      mover.cost = typical
+      mover.cost = size.cost = typical
       if (size.settled || typical <= SLOW) return true
       if (size.before && typical > size.before * 0.8) {
         size.settled = true
@@ -161,13 +182,19 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       } else {
         return typical < HOPELESS
       }
+      skip = 1
       resize()
       return true
     }
 
     redrawRef.current = () => { if (!movers.includes(mover)) once() }
-    if (running) {
+    goOn.current = () => {
+      if (!running) return
       for (const v of videos()) v.play().catch(() => {})
+      if (shown) { last = 0; join(mover) }
+    }
+    if (running) {
+      if (!waits.current) goOn.current()
     } else {
       time.current = still
       for (const v of videos()) { v.pause(); v.currentTime = still }
@@ -176,17 +203,26 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
     const sight = new IntersectionObserver(([e]) => {
       shown = e.isIntersecting
       if (!shown) return
-      if (running) { last = 0; join(mover) } else once()
+      if (running && !waits.current) { last = 0; join(mover) } else once()
     })
     sizes.observe(canvas)
     sight.observe(canvas)
     return () => {
       redrawRef.current = () => {}
+      goOn.current = () => {}
       leave(mover)
       sizes.disconnect()
       sight.disconnect()
     }
   }, [running, still, what, code, sources, redrawRef])
+
+  // Something over the whole screen is played: it waits as it is.
+  useEffect(() => {
+    if (waits.current === held) return
+    waits.current = held
+    if (!held) return goOn.current()
+    for (const s of sources.current) if (s instanceof HTMLVideoElement) s.pause()
+  }, [held, sources])
 
   return { ref, drawn }
 }

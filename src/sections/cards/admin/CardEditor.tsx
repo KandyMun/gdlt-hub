@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useAuth } from '../../../shared/AuthContext'
 import { useFileDrop } from '../../../shared/useFileDrop'
 import { RARITIES } from '../rules'
-import { saveCards, uploadCardMedia, type CardLevel } from '../data'
+import { saveCards, type CardLevel } from '../data'
 import { errorText, txt } from '../text'
 import { Button, Dialog, Select, inputCls } from '../ui'
 import CardView from '../CardView'
-import { PICTURE_FILES, uploadPicture, type Version } from '../special/pictures'
+import { PICTURE_FILES, uploadOnCard, uploadPicture, type Version } from '../special/pictures'
 
 // A picture or animation: upload by click or by dropping a file.
 function Media({ label, hint, url, version, onChange, onError }: {
@@ -24,7 +24,7 @@ function Media({ label, hint, url, version, onChange, onError }: {
     setBusy(true)
     onError('')
     try {
-      onChange(version ? (await uploadPicture(file, user.uid, version)).address : await uploadCardMedia(file, user.uid))
+      onChange(version ? (await uploadPicture(file, user.uid, version)).address : await uploadOnCard(file, user.uid))
     } catch (e) {
       onError(errorText(e))
     }

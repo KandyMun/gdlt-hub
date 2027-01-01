@@ -59,6 +59,8 @@ const lt = {
   notif_card_trade_offer: ' siūlo tau kortų mainus',
   notif_card_trade_accepted: ' priėmė tavo kortų mainus',
   notif_card_trade_declined: ' atmetė tavo kortų mainus',
+  notif_card_trade_changes: ' prašo pakeisti kortų mainų pasiūlymą',
+  notif_card_design_shared: ' pridėjo tave prie darbo dirbtuvėse: ',
 
   // Home
   home_tagline: 'Centralizuota vieta GD Lietuvos bendruomenei',

@@ -42,9 +42,10 @@ export default function Review({ saved, level, own }: { saved: SavedDesign; leve
       {kind === 'autograph' && (
         <div className="text-sm text-neutral-400 flex flex-col gap-1">
           <p>{wtxt.credits} <span className="text-neutral-200">{[...new Set([...level.creators, level.verifier].map((n) => n.trim()))].filter(Boolean).join(', ')}</span></p>
-          <p>{wtxt.by} <span className="text-neutral-200"><AuthorName handle={saved.authorName} /> (@{saved.authorName})</span></p>
+          <p>{wtxt.by(false)} <span className="text-neutral-200"><AuthorName handle={saved.authorName} /> (@{saved.authorName})</span></p>
           {linked && <p>{wtxt.linkedNames} <span className="text-neutral-200">{linked.join(', ')}</span></p>}
-          {others.length > 0 && <p>{wtxt.otherAutographs} <span className="text-neutral-200">{others.map(([, a]) => `${a.by} ${a.given}/${a.run}`).join(', ')}</span></p>}
+          {saved.people.length > 0 && <p>{wtxt.helpers} <span className="text-neutral-200">{saved.people.map((p, i) => <span key={p.uid}>{i > 0 && ', '}<AuthorName handle={p.username} /> (@{p.username})</span>)}</span></p>}
+          {others.length > 0 && <p>{wtxt.otherAutographs} <span className="text-neutral-200">{others.map(([, a]) => `${[a.by, ...(a.others ?? [])].join(' + ')} ${a.given}/${a.run}`).join(', ')}</span></p>}
         </div>
       )}
       <input aria-label={wtxt.reviewNote} placeholder={wtxt.reviewNote} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className={inputCls} />

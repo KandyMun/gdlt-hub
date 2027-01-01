@@ -1,6 +1,6 @@
 import { play, playTrack, prepareTrack } from '../../../shared/sounds/sounds'
 import type { CardLevel, DrawnCard } from '../data'
-import { clipFor, prepareClip, screenIsTall, soundOfClip } from '../special/clips'
+import { clipFor, prepareClip, prepareFace, screenIsTall, soundOfClip } from '../special/clips'
 import { SOUND_SECONDS, type Sound } from '../special/design'
 import { loadSpecial } from '../special/designs'
 import { SIGNED, SPECIAL } from './beats'
@@ -16,13 +16,14 @@ async function soundOf({ card, level }: Shown, beat: string): Promise<Sound | nu
 }
 
 // Loads those of the drawn cards ahead, so that they aren't late, and the videos that special
-// cards have over the whole screen.
+// cards have on them and over the whole screen.
 export function prepareOwn(cards: Shown[]) {
   const load = (sound: Sound | null) => { if (sound) prepareTrack(sound.src) }
   for (const shown of cards) {
     if (shown.card.signed) soundOf(shown, SIGNED).then(load)
     if (!shown.card.types.includes(SPECIAL)) continue
     loadSpecial(shown.level).then(async (design) => {
+      if (design) prepareFace(design)
       const clip = design?.show && clipFor(design.show, screenIsTall())
       if (clip) prepareClip(design.show!, clip)
       load((clip && await soundOfClip(design.show!, clip)) || (design?.sound ?? null))

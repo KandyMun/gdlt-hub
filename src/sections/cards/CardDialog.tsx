@@ -4,7 +4,7 @@ import {
   CARD_TYPES, cardKey, cardPoints, cleanTypes, exactChance, hasSpecialCard, sellValue, stackPoints,
   type CardId, type CardSettings, type CopyRef, type PoolCard,
 } from './rules'
-import { AuthorName } from '../../shared/AuthorLink'
+import { AuthorNames } from '../../shared/AuthorLink'
 import Money from '../../shared/currency/Money'
 import { day, deleteCopies, extraCopies, isVintage, partingOrder, sellCopies, setFavorite, shownCopy, typeNames, type CardLevel, type Stack } from './data'
 import { oneIn, percent } from './packs/odds'
@@ -152,14 +152,14 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
             ) : <p className="text-neutral-500">{txt.chanceNone}</p>}
             <Credits level={level} />
             {vintage && <p className="text-amber-200/80">{txt.vintageNote}</p>}
-            {level.special && card.types.includes('special') && <p className="text-neutral-400">{txt.designBy} <AuthorName handle={level.special.authorName} /></p>}
+            {level.special && card.types.includes('special') && <p className="text-neutral-400">{txt.designBy(!!level.special.others?.length)} <AuthorNames handles={[level.special.authorName, ...(level.special.others ?? [])]} /></p>}
             {autograph && (
               <p className="flex flex-wrap items-center justify-center gap-x-2 text-neutral-200">
-                {txt.signedBy} <AuthorName handle={autograph.by} />
+                {txt.signedBy} <AuthorNames handles={[autograph.by, ...(autograph.others ?? [])]} />
               </p>
             )}
             {chance > 0 && toDraw.map(([id, a]) => (
-              <p key={id} className="text-amber-300/90">{txt.signedLeft(a.run - a.given, a.run)} <AuthorName handle={a.by} /></p>
+              <p key={id} className="text-amber-300/90">{txt.signedLeft(a.run - a.given, a.run)} <AuthorNames handles={[a.by, ...(a.others ?? [])]} /></p>
             ))}
             {!level.onList && <p className="text-neutral-500">{txt.removed}</p>}
           </div>

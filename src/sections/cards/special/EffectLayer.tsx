@@ -3,6 +3,7 @@ import { hexOf, type Layer } from './design'
 import { useDrawing, useSources } from './drawing'
 import { READY, roomFor } from './effects'
 import { useFont } from './fonts'
+import { useHeld } from './onstage'
 import { forget, paintAll, Painted, placedVideo, rgbaOf, rgbOf, ShadersOn, type Painting, type ShaderPicture } from './shader'
 import { drawFrame, drawPicture, drawShape, drawStars, drawText } from './stage'
 
@@ -105,12 +106,18 @@ export default function EffectLayer({ layer, text, picture, stars, running, stil
 
   // The real video isn't seen then, but would still be played.
   const covered = drawn && running
+  const held = useHeld() // the video itself starts again after that
   useEffect(() => {
-    const video = covered ? plain.current?.querySelector('video') : null
-    if (!video) return
-    video.pause()
-    return () => { if (video.isConnected) video.play().catch(() => {}) }
-  }, [covered])
+    const place = plain.current
+    if (!covered || !place) return
+    const pause = () => place.querySelector('video')?.pause()
+    pause()
+    place.addEventListener('play', pause, true) // it may come later than the canvas
+    return () => {
+      place.removeEventListener('play', pause, true)
+      place.querySelector('video')?.play().catch(() => {})
+    }
+  }, [covered, held])
 
   return (
     <>

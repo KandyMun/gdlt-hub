@@ -45,7 +45,8 @@ The browser only asks and shows the result.
 | change the trade button on a profile | `OfferTrade.tsx`, placed in `profile/ProfilePage.tsx` |
 | change picking cards to sell in the collection | `SellPicked.tsx` (the bar), `PickTile` in `CardBrowser.tsx` (a card) |
 | change the window that asks before selling several cards | `SellDialog.tsx`, the list in it: `SellList.tsx` |
-| change the notes under the cards of a trade (new, last copy) | `marks` in `TradesPage.tsx` |
+| change the notes under the cards of a trade (new, last copy) | `tradeMarks.ts` |
+| change the list of trades and its statuses | `TradesPage.tsx`; the window of one trade: `TradeWindow.tsx`, its cards: `TradeSide.tsx` |
 | change how the cards of a trade are chosen and filtered | `TradeCards.tsx` |
 | change how a trade's points and its verdict are shown | `TradePoints.tsx`; the calculation: `tradePoints` in `functions/src/cards/rules.ts` |
 | change how a player is found by name | `PlayerSearch.tsx` |
@@ -60,7 +61,7 @@ The browser only asks and shows the result.
 | change the sounds | the files in `src/shared/sounds/effects/` (its README says which is which); when they are played: `play(` in `packs/PackOpening.tsx`, `packs/OpenedCards.tsx` and `data.ts` |
 | change how a turned card gets its types, or their order | `packs/beats.ts`; their labels: `.po-types` in `packs/opening.css` |
 | change the chance under a turned card | `packs/Chance.tsx`; a signed card has its number instead: `SignedRun` in `Marks.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
-| change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx` |
+| change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx`; special cards get their show even so: `leapOver` there |
 | change the effects makers can choose around a drawn special card | `AURAS` in `functions/src/cards/design.ts`, `packs/PullAura.tsx`, `packs/aura.css`, names in `special/text.ts`; the control: `special/AuraField.tsx` |
 | change the effects of the words under a special card in its show | `TITLE_EFFECTS` in `functions/src/cards/design.ts`, `packs/ShowTitle.tsx`, `packs/title.css`, names in `special/text.ts`; the control: `special/TitleField.tsx` |
 | change how a drawing is watched again from a card's window | `packs/Replay.tsx`, `replay` in `packs/PackOpening.tsx` |
@@ -117,10 +118,19 @@ A special card is made to order for one level in the workshop (`/packs/workshop`
 layout. It never has any of the other types.
 
 Anyone signed in can make one (`cardDesigns/{id}`) and send it in. Staff can't approve their
-own work, somebody else of them has to. When it is approved, a
+own work, somebody else of them has to; who did is kept in `approvedBy` and shown in the workshop. When it is approved, a
 copy goes to `cardSpecials/{levelId}` and packs can hold the card; what its maker changes
 later stays out until it is approved again. A level without an approved design can still have
 the older kind of special card, an uploaded GIF.
+
+Its maker can add up to 10 members to a special card or an autograph (`special/People.tsx`, `shareCardDesign`;
+`people` in the design). They change it and send it in like the maker, only deleting it and adding people
+is left to the maker and staff. Nothing is locked: what one of them saves comes into the editors of the
+others at once, and each value and layer is put together by itself (`special/together.ts`). When
+two change the same value, the later save stays. Shared work is saved by itself two
+seconds after a change, unless it was sent in or approved. Everyone on it is named on the card (`others` next to
+the author's name). Once the card is in packs, the names there change when staff change the people, or when it is
+approved again. To name Claude among them, `scripts/add-claude.mjs` adds a member nobody can sign in to.
 
 The workshop also takes pictures for a level's ordinary cards (`special/PicturesEditor.tsx`):
 one for the top of the card, one for the cards of type `fullart`, which it covers whole. The
@@ -143,11 +153,21 @@ autograph, `readSound` in `design.ts`), sent in and approved together with the r
 when the card is drawn (`packs/ownSounds.ts`). How long it may be: `SOUND_SECONDS`; how big:
 `SOUND_MAX` in `data.ts` and `storage.rules`.
 
+Once a special card is approved, the server makes lighter versions of its videos and of its GIF over
+the whole screen (`lightenSpecial` in `functions/src/cards/lighten.ts`, sizes at the top; `light` in
+`cardSpecials`): a normal one, a small one for slow connections (`special/connection.ts`) and a still
+picture of a video on the card. `loadSpecial` puts them in place of the uploaded ones (`lightened` in
+`design.ts`); the workshop shows the uploaded ones. Each is downloaded whole and once for the whole page
+(`special/files.ts`), and a card shows the still picture until then. Cards approved before that, and the
+CORS setting below: `node scripts/lighten-cards.mjs --run`.
+
 A special card can also have a video or a GIF over the whole screen for when it is drawn (`show` in the
 design, `readShow` in `design.ts`, `special/clips.ts`): one for lying screens, one for standing
 ones, or only one, which the other screens cut (`x` and `y` say what stays). Where the
 card comes out and how big is set for each of the two screens (`places`), even with one video. `packs/SpecialShow.tsx`
-plays it, and the usual show when there is none or it doesn't start in time. The files go
+plays it, and the usual show when there is none or it doesn't start in time. Before it begins it waits up to half
+a minute for the files of the video and the card. While there is a show, nothing under it moves (`special/onstage.ts`):
+devices can't play many videos at once. The files go
 straight from the storage to the browser, only the version that fits, and only when somebody
 draws the card. Of videos only H.264 MP4 is taken, because it plays everywhere. How long a GIF is
 is measured when it is uploaded and kept in the design (`gif`), because browsers don't tell.
@@ -165,7 +185,8 @@ the page. They take turns (`special/drawing.ts`), so many of them move less smoo
 sharp. One that is too slow by itself is drawn smaller, then stands still; one that freezes the
 browser isn't drawn again for a day. Someone else's unapproved shaders run only after a click.
 One person can have 30 designs (`designs.ts`) and upload 50 files a day (`storage.rules` and
-`uploadCardMedia`; change both).
+`uploadCardMedia`; change both). What is put on a card, as a layer or as a moving autograph, may be up to 4 MB
+and not larger than a card, 660×924 (`uploadOnCard` in `special/pictures.ts`).
 
 To let shaders use uploaded pictures and videos, and texts uploaded fonts, the file storage has to be told once to give
 them to scripts (with Google's `gcloud` tool, also available as Cloud Shell in the browser):

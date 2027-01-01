@@ -35,12 +35,14 @@ export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onAc
 
   const unread = notifs.filter((n) => !n.read).length
 
-  // Card trades have no post behind them: their own text, and a link to trades.
-  function cardTradeText(n: Notification): string | null {
+  // What comes from the cards has no post behind it: its own text, and a link to where it happened.
+  function cardText(n: Notification): string | null {
     switch (n.type) {
       case 'card-trade-offer': return t.notif_card_trade_offer
       case 'card-trade-accepted': return t.notif_card_trade_accepted
       case 'card-trade-declined': return t.notif_card_trade_declined
+      case 'card-trade-changes': return t.notif_card_trade_changes
+      case 'card-design-shared': return t.notif_card_design_shared
       default: return null
     }
   }
@@ -50,8 +52,8 @@ export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onAc
       setNotifs((prev) => prev.map((n) => n.id === notif.id ? { ...n, read: true } : n))
       updateDoc(doc(db, 'notifications', notif.id), { read: true })
     }
-    if (cardTradeText(notif)) {
-      navigate('/packs/trades')
+    if (cardText(notif)) {
+      navigate(notif.type === 'card-design-shared' ? `/packs/workshop/${notif.postId}` : `/packs/trades${notif.postId && `?trade=${notif.postId}`}`)
       setOpen(false)
       onActivate?.()
       return
@@ -124,7 +126,7 @@ export default function NotificationsPanel({ notifs, setNotifs, onOpenPost, onAc
                   >
                     <p className="text-white text-xs font-medium truncate">
                       <span className="text-violet-400">{n.commenterUsername}</span>
-                      {cardTradeText(n) ?? (n.type === 'mention' ? t.notif_mentioned_in : t.notif_commented_on)}
+                      {cardText(n) ?? (n.type === 'mention' ? t.notif_mentioned_in : t.notif_commented_on)}
                       <span className="text-neutral-300">{n.postTitle}</span>
                     </p>
                     {n.commentPreview && <p className="text-neutral-500 text-xs mt-0.5 truncate">"{n.commentPreview}"</p>}

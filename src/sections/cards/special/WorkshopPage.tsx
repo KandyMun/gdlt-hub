@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../shared/AuthContext'
-import { AuthorName } from '../../../shared/AuthorLink'
+import { AuthorNames } from '../../../shared/AuthorLink'
 import { useCan } from '../../../shared/permissions'
 import Spinner from '../../../shared/Spinner'
 import { hasSpecialCard } from '../rules'
@@ -10,8 +10,9 @@ import { errorText } from '../text'
 import { Button, panelCls } from '../ui'
 import CardView from '../CardView'
 import SearchField from '../SearchField'
+import Approver from './Approver'
 import { maySign } from './design'
-import { saveDesign, useDesignsWith, useMyDesigns, type SavedDesign } from './designs'
+import { namesOn, saveDesign, useDesignsWith, useMyDesigns, useSharedDesigns, type SavedDesign } from './designs'
 import { KindTitle } from './KindLabel'
 import { KINDS, LOOKS, usedText, type Kind } from './kinds'
 import { ShadersOn } from './shader'
@@ -28,15 +29,21 @@ function Made({ d, level }: { d: SavedDesign; level: CardLevel }) {
   return <CardView card={{ ...card, types: type ? [type] : [] }} level={withPictures(level, d.pictures)} />
 }
 
-function Designs({ designs, levels, none, authors }: {
+// Those whose level can be shown.
+const knownOf = (designs: SavedDesign[], levels: Map<number, CardLevel>) =>
+  designs.flatMap((d) => { const level = levels.get(d.levelId); return level ? [{ d, level }] : [] })
+
+function Designs({ designs, levels, kinds, none, authors, uid }: {
   designs: SavedDesign[] | null
   levels: Map<number, CardLevel>
-  none?: string
+  kinds: Kind[] // shown ones
+  none: string
   authors?: boolean
+  uid?: string // whose list it is
 }) {
   if (!designs) return <Spinner />
-  const known = designs.flatMap((d) => { const level = levels.get(d.levelId); return level ? [{ d, level }] : [] })
-  if (known.length === 0) return none ? <p className="text-neutral-500 text-sm">{none}</p> : null
+  const known = knownOf(designs, levels).filter(({ d }) => kinds.includes(d.kind))
+  if (known.length === 0) return <p className="text-neutral-500 text-sm">{designs.length ? wtxt.kindNone : none}</p>
   return KINDS.map((kind) => {
     const these = known.filter(({ d }) => d.kind === kind)
     return these.length > 0 && (
@@ -47,12 +54,13 @@ function Designs({ designs, levels, none, authors }: {
             <li key={d.id}>
               <Link to={`/packs/workshop/${d.id}`} className="flex flex-col gap-2 group">
                 {/* Code nobody has approved could freeze the list for staff. */}
-                <ShadersOn value={!authors || d.status === 'approved'}><Made d={d} level={level} /></ShadersOn>
+                <ShadersOn value={d.authorUid === uid || d.status === 'approved'}><Made d={d} level={level} /></ShadersOn>
                 <span className="text-sm text-neutral-200 group-hover:text-white font-medium truncate">{level.name}</span>
                 <span className="text-xs text-neutral-400 -mt-1.5 truncate">
-                  {authors ? <AuthorName handle={d.authorName} /> : wtxt.status[d.status]}
+                  {authors ? <AuthorNames handles={namesOn(d)} /> : wtxt.status[d.status]}
                   {usedText(d, level) && <span className="text-emerald-400"> · {usedText(d, level)}</span>}
                 </span>
+                <Approver saved={d} level={level} plain />
               </Link>
             </li>
           ))}
@@ -62,18 +70,26 @@ function Designs({ designs, levels, none, authors }: {
   })
 }
 
+type Tab = 'new' | 'mine' | 'shared' | 'waiting' | 'approved'
+// What was open last, for coming back from a work.
+let lastTab: Tab | undefined
+let lastKind: Kind | 'all' = 'all'
+
 // Where special cards, pictures for ordinary ones and autographs are made: a new one, the
-// visitor's own ones, and for staff the ones waiting for an answer. The three kinds are kept
-// apart everywhere (kinds.tsx).
+// visitor's own ones, and for staff the ones waiting for an answer, each under a tab. The three
+// kinds are kept apart everywhere (kinds.tsx).
 export default function WorkshopPage() {
   const { user, profile } = useAuth()
   const isStaff = useCan('manage_cards')
   const navigate = useNavigate()
   const { levels, loaded } = useCardLevels()
   const mine = useMyDesigns(user?.uid)
+  const shared = useSharedDesigns(user?.uid)
   const waiting = useDesignsWith(isStaff ? 'submitted' : undefined)
   const approved = useDesignsWith(isStaff ? 'approved' : undefined)
   const linked = useSignNames()
+  const [picked, setPicked] = useState(lastTab)
+  const [kind, setKind] = useState(lastKind)
   const [level, setLevel] = useState<CardLevel>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -105,7 +121,17 @@ export default function WorkshopPage() {
     }
   }
 
-  const heading = 'text-white font-semibold'
+  const tabs: [id: Tab, label: string, designs: SavedDesign[] | null][] = [
+    ['new', wtxt.newCard, null],
+    ['mine', wtxt.mine, mine],
+    ...(shared?.length ? [['shared', wtxt.shared, shared] as [Tab, string, SavedDesign[]]] : []),
+    ...(isStaff ? [['waiting', wtxt.waiting, waiting], ['approved', wtxt.approved, approved]] as [Tab, string, SavedDesign[] | null][] : []),
+  ]
+  // Until one is picked: the visitor's own works, or making the first one.
+  const tab = tabs.some(([id]) => id === picked) ? picked : mine?.length === 0 ? 'new' : 'mine'
+  const designs = tabs.find(([id]) => id === tab)?.[2] ?? null
+  const counted = knownOf(designs ?? [], levels)
+  const count = (n: number) => n > 0 && <span className="ml-1.5 text-xs text-neutral-400 tabular-nums">{n}</span>
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto">
       <div>
@@ -114,8 +140,17 @@ export default function WorkshopPage() {
       </div>
       {!user ? <p className="text-neutral-300">{wtxt.signIn}</p> : (
         <>
-          <section className={`${panelCls} flex flex-col gap-3`}>
-            <h2 className={heading}>{wtxt.newCard}</h2>
+          <div className="flex flex-wrap sm:gap-2 border-b border-neutral-800 -mt-2">
+            {tabs.map(([id, label, list]) => (
+              <button
+                key={id} type="button" aria-pressed={tab === id} onClick={() => { lastTab = id; setPicked(id) }}
+                className={`text-sm font-medium px-2.5 sm:px-3 py-2 -mb-px border-b-2 transition-colors ${tab === id ? 'border-violet-500 text-white' : 'border-transparent text-neutral-400 hover:text-neutral-200'}`}
+              >
+                {label}{count(knownOf(list ?? [], levels).length)}
+              </button>
+            ))}
+          </div>
+          {tab === 'new' ? <section className={`${panelCls} flex flex-col gap-3`}>
             <div className="flex flex-col gap-3">
               <div className="w-full max-w-xs">
                 <SearchField
@@ -146,21 +181,21 @@ export default function WorkshopPage() {
               </div>
             </div>
             {error && <p className="text-red-400 text-sm">{error}</p>}
-          </section>
-          {isStaff && (
+          </section> : (
             <section className="flex flex-col gap-3">
-              <h2 className={heading}>{wtxt.waiting}{waiting?.length ? ` (${waiting.length})` : ''}</h2>
-              <Designs designs={waiting} levels={levels} none={wtxt.waitingNone} authors />
-            </section>
-          )}
-          <section className="flex flex-col gap-3">
-            <h2 className={heading}>{wtxt.mine}</h2>
-            <Designs designs={mine} levels={levels} none={wtxt.mineNone} />
-          </section>
-          {isStaff && !!approved?.length && (
-            <section className="flex flex-col gap-3">
-              <h2 className={heading}>{wtxt.approved}</h2>
-              <Designs designs={approved} levels={levels} authors />
+              {counted.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {(['all', ...KINDS] as const).map((k) => (
+                    <Button key={k} className="px-3 py-1.5" look={kind === k ? 'main' : 'plain'} aria-pressed={kind === k} onClick={() => { lastKind = k; setKind(k) }}>
+                      {k === 'all' ? wtxt.kindAll : wtxt.kindShort[k]} <span className="text-xs opacity-70 tabular-nums">{k === 'all' ? counted.length : counted.filter(({ d }) => d.kind === k).length}</span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <Designs
+                key={tab} designs={designs} levels={levels} kinds={kind === 'all' ? KINDS : [kind]} authors={tab !== 'mine'} uid={tab === 'mine' ? user.uid : undefined}
+                none={tab === 'waiting' ? wtxt.waitingNone : tab === 'approved' ? wtxt.approvedNone : wtxt.mineNone}
+              />
             </section>
           )}
         </>

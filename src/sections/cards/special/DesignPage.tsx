@@ -9,12 +9,14 @@ import { useCardLevels } from '../data'
 import { errorText } from '../text'
 import { Button, panelCls, Select } from '../ui'
 import CardView from '../CardView'
+import Approver from './Approver'
 import AutographEditor, { AutographView } from './AutographEditor'
 import { codesOf } from './design'
 import DesignEditor from './DesignEditor'
-import { deleteDesign, isUsed, useDesign } from './designs'
+import { deleteDesign, isUsed, namesOn, namesWait, useDesign, worksOn } from './designs'
 import { KindBadge } from './KindLabel'
 import { usedText } from './kinds'
+import People from './People'
 import PicturesEditor, { PicturesView } from './PicturesEditor'
 import Review from './Review'
 import { ShadersOn } from './shader'
@@ -35,21 +37,29 @@ export default function DesignPage() {
   const [look, setLook] = useState('')
   const [note, setNote] = useState('')
   const [ran, setRan] = useState(0) // the version whose shaders the visitor chose to run
+  // Work that waits for staff opens to be looked at, and its editor only when asked for. An open
+  // editor stays when the work is sent in: somebody else on it may have unsaved changes.
+  const [opened, setOpened] = useState<{ id: string; edit: boolean }>()
+  if (saved && (opened?.id !== saved.id || (!opened.edit && saved.status !== 'submitted'))) {
+    setOpened({ id: saved.id, edit: saved.status !== 'submitted' })
+  }
 
   if (saved === undefined || !loaded) return <div className="flex justify-center py-20"><Spinner /></div>
   const back = <Link to="/packs/workshop" className="text-sm text-neutral-400 hover:text-white">{wtxt.back}</Link>
   const level = saved && levels.get(saved.levelId)
   if (!saved || !level) return <div className="flex flex-col gap-4">{back}<p className="text-neutral-300">{wtxt.notFound}</p></div>
 
-  const mine = saved.authorUid === user?.uid
+  const own = saved.authorUid === user?.uid
+  const mine = worksOn(saved, user?.uid) // also those who were added to it
+  const edits = mine && !!opened?.edit
   const used = isUsed(saved, level)
   // Someone else's code that staff haven't approved runs only when asked to.
-  const shadersOn = mine || saved.status === 'approved' || ran === saved.updatedAt
+  const shadersOn = own || saved.status === 'approved' || ran === saved.updatedAt
   const hasShaders = saved.design?.layers.some((l) => !l.hidden && codesOf(l).some(([, code]) => code.trim()))
   const rarity = look || level.rarity || 'common'
-  const signing = !!saved.autograph && mine && !used && saved.status !== 'approved'
+  const signing = !!saved.autograph && edits && !used && saved.status !== 'approved'
   // An editor has it among its settings.
-  const sound = signing || (saved.design && mine) ? null : (saved.autograph ?? saved.design)?.sound
+  const sound = signing || (saved.design && edits) ? null : (saved.autograph ?? saved.design)?.sound
 
   const copyLink = () => navigator.clipboard.writeText(location.href).then(() => setNote(wtxt.copied), () => setNote(wtxt.copyFailed))
   async function remove() {
@@ -72,19 +82,26 @@ export default function DesignPage() {
             <KindBadge kind={saved.kind} />
             <span>{wtxt.status[saved.status]}</span>
             {used && <span className="text-emerald-400">· {usedText(saved, level)}</span>}
-            <span>· {wtxt.by}</span><AuthorLink handle={saved.authorName} />
+            <span>· {wtxt.by(saved.people.length > 0)}</span>{namesOn(saved).map((name) => <AuthorLink key={name} handle={name} />)}
+            <Approver saved={saved} level={level} />
           </div>
         </div>
         <div className="sm:ml-auto flex flex-wrap items-end gap-2">
           <Select label={wtxt.rarityLook} value={rarity} onChange={setLook} options={RARITIES.map((r): [string, string] => [r.id, r.name])} />
           <Button onClick={copyLink}>{wtxt.copyLink}</Button>
-          {(mine || isStaff) && !used && <Button onClick={remove}>{wtxt.del}</Button>}
+          {(own || isStaff) && !used && <Button onClick={remove}>{wtxt.del}</Button>}
         </div>
       </div>
       {note && <p className="text-neutral-300 text-sm" role="status">{note}</p>}
       {saved.note && saved.status !== 'submitted' && <p className="text-amber-300 text-sm whitespace-pre-wrap">{wtxt.staffNote} {saved.note}</p>}
-      {mine && saved.status === 'submitted' && <p className="text-neutral-400 text-sm">{wtxt.submitted}</p>}
+      {mine && saved.status === 'submitted' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-neutral-400 text-sm">{wtxt.submitted}</p>
+          {!edits && <Button onClick={() => setOpened({ id: saved.id, edit: true })}>{wtxt.edit}</Button>}
+        </div>
+      )}
       {mine && saved.status === 'approved' && <p className="text-neutral-400 text-sm">{saved.autograph ? wtxt.autographApproved : wtxt.approvedNote}</p>}
+      {!saved.pictures && (mine || isStaff) && <People saved={saved} own={own} isStaff={isStaff} fixed={!!level.autographs[saved.id]} waits={namesWait(saved, level)} onLeave={() => navigate('/packs/workshop')} />}
       {!level.rarity && !saved.pictures && <p className="text-neutral-500 text-sm">{wtxt.noRarity}</p>}
 
       {isStaff && <Review key={`${saved.id} ${saved.updatedAt}`} saved={saved} level={level} own={mine} />}
@@ -97,8 +114,8 @@ export default function DesignPage() {
       {saved.autograph ? (
         signing ? <AutographEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <AutographView level={level} autograph={saved.autograph} rarity={rarity} />
       ) : saved.pictures ? (
-        mine ? <PicturesEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <PicturesView level={level} pictures={saved.pictures} rarity={rarity} />
-      ) : mine ? <DesignEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : (
+        edits ? <PicturesEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <PicturesView level={level} pictures={saved.pictures} rarity={rarity} />
+      ) : edits ? <DesignEditor key={saved.id} own={own} saved={saved} level={level} rarity={rarity} /> : (
         <div className="mx-auto w-full" style={{ maxWidth: 'min(34rem, calc(85dvh * 660 / 924))' }}>
           {hasShaders && !shadersOn && (
             <div className="flex flex-wrap items-center gap-3 mb-3">

@@ -5,6 +5,7 @@ import { CARDS_REGION, TRADE_MAX, tradePoints, type CopyRef, type PointChange } 
 import { Collection, getCaller, loadSettings, readCopies, refuse, trades } from './store'
 
 const MAX_OPEN = 50 // unanswered offers one player may have out
+const NOTE_MAX = 200 // characters of what the receiver wants to be changed
 
 export interface TradeDoc {
   participants: string[]
@@ -14,21 +15,26 @@ export interface TradeDoc {
   toName: string
   give: CopyRef[] // from → to
   want: CopyRef[] // to → from
-  status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+  // `changes`: the receiver wants it to be different, and the sender can offer it again.
+  status: 'pending' | 'changes' | 'accepted' | 'declined' | 'cancelled'
+  note?: string | null // what the receiver wants to be different
   createdAt: number
+  changedAt?: number // when changes were asked for, or it was offered again
   resolvedAt: number | null
   points?: { from: PointChange; to: PointChange } // written when it is accepted
 }
+
+const TRADE_ID = /^[\w-]{1,64}$/
 
 // Newest first when sorted by id, so listing trades needs no database index.
 function tradeId(now: number): string {
   return `${String(9_999_999_999_999 - now).padStart(13, '0')}-${randomBytes(4).toString('hex')}`
 }
 
-function notification(userId: string, type: string, byName: string) {
+function notification(userId: string, type: string, byName: string, tradeId: string) {
   return {
     userId, type, commenterUsername: byName,
-    postId: '', postTitle: '', commentPreview: '',
+    postId: tradeId, postTitle: '', commentPreview: '',
     createdAt: Date.now(), read: false,
   }
 }
@@ -39,9 +45,10 @@ const offerNotification = (tradeId: string) => db.collection('notifications').do
 
 /**
  * Offer a trade of chosen copies. Either side may be empty, which makes it a gift or a request.
- * Offered cards are not locked: both sides are checked again on acceptance.
+ * Offered cards are not locked: both sides are checked again on acceptance. With the `id` of
+ * an offer that the receiver wants changed, it is offered again with these cards.
  *
- * Client: httpsCallable(cardFunctions, 'createCardTrade')({ toUid, give, want }), both lists of { key, id }
+ * Client: httpsCallable(cardFunctions, 'createCardTrade')({ toUid, give, want, id? }), both lists of { key, id }
  */
 export const createCardTrade = onCall({ region: CARDS_REGION }, async (request) => {
   const caller = await getCaller(request)
@@ -61,8 +68,13 @@ export const createCardTrade = onCall({ region: CARDS_REGION }, async (request) 
   const toName = String(target.data()?.username ?? '')
 
   const now = Date.now()
-  const id = tradeId(now)
+  const again = request.data?.id
+  if (again !== undefined && (typeof again !== 'string' || !TRADE_ID.test(again))) throw new HttpsError('invalid-argument', 'bad-trade')
+  const id: string = again ?? tradeId(now)
   await db.runTransaction(async (tx) => {
+    const old = again ? (await tx.get(trades.doc(id))).data() as TradeDoc | undefined : undefined
+    if (again && (old?.fromUid !== caller.uid || old.toUid !== toUid)) throw new HttpsError('permission-denied', 'bad-trade')
+    if (old && old.status !== 'changes') throw refuse('trade-closed')
     const settings = await loadSettings(tx)
     const mine = await Collection.load(tx, caller.uid, caller.username, settings, give.map((i) => i.key), now)
     const theirs = await Collection.load(tx, toUid, toName, settings, want.map((i) => i.key), now)
@@ -71,24 +83,28 @@ export const createCardTrade = onCall({ region: CARDS_REGION }, async (request) 
     const trade: TradeDoc = {
       participants: [caller.uid, toUid],
       fromUid: caller.uid, fromName: caller.username, toUid, toName,
-      give: mine.describe(give), want: theirs.describe(want), status: 'pending', createdAt: now, resolvedAt: null,
+      give: mine.describe(give), want: theirs.describe(want), status: 'pending',
+      createdAt: old?.createdAt ?? now, ...(old && { changedAt: now }), resolvedAt: null,
     }
     tx.set(trades.doc(id), trade)
-    tx.set(offerNotification(id), notification(toUid, 'card-trade-offer', caller.username))
+    tx.set(offerNotification(id), notification(toUid, 'card-trade-offer', caller.username, id))
   })
   return { id }
 })
 
 /**
- * Answer a trade. The receiver can accept or decline, the sender can cancel.
+ * Answer a trade. The receiver can accept it, decline it, or ask to `change` it with a note about
+ * what they want; the sender can cancel. `seen` is the version that was answered (`changedAt`, or
+ * else `createdAt`), so that nobody accepts cards they haven't looked at.
  *
- * Client: httpsCallable(cardFunctions, 'answerCardTrade')({ id, answer })
+ * Client: httpsCallable(cardFunctions, 'answerCardTrade')({ id, answer, note?, seen? })
  */
 export const answerCardTrade = onCall({ region: CARDS_REGION }, async (request) => {
   const caller = await getCaller(request)
-  const { id, answer } = (request.data ?? {}) as { id?: unknown; answer?: unknown }
-  if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'bad-trade')
-  if (answer !== 'accept' && answer !== 'decline' && answer !== 'cancel') {
+  const { id, answer, seen } = (request.data ?? {}) as { id?: unknown; answer?: unknown; seen?: unknown }
+  const note = typeof request.data?.note === 'string' ? request.data.note.trim().slice(0, NOTE_MAX) || null : null
+  if (typeof id !== 'string' || !TRADE_ID.test(id)) throw new HttpsError('invalid-argument', 'bad-trade')
+  if (answer !== 'accept' && answer !== 'decline' && answer !== 'cancel' && answer !== 'change') {
     throw new HttpsError('invalid-argument', 'bad-trade')
   }
 
@@ -97,8 +113,14 @@ export const answerCardTrade = onCall({ region: CARDS_REGION }, async (request) 
     const trade = (await tx.get(ref)).data() as TradeDoc | undefined
     const allowed = trade && (answer === 'cancel' ? trade.fromUid : trade.toUid) === caller.uid
     if (!allowed) throw new HttpsError('permission-denied', 'bad-trade')
-    if (trade.status !== 'pending') throw refuse('trade-closed')
+    if (trade.status !== 'pending' && !(answer === 'cancel' && trade.status === 'changes')) throw refuse('trade-closed')
+    if (seen !== undefined && seen !== (trade.changedAt ?? trade.createdAt)) throw refuse('trade-changed')
     const now = Date.now()
+    if (answer === 'change') {
+      tx.update(ref, { status: 'changes', note, changedAt: now })
+      tx.set(offerNotification(id), notification(trade.fromUid, 'card-trade-changes', caller.username, id))
+      return
+    }
     let points: TradeDoc['points']
 
     if (answer === 'accept') {
@@ -127,7 +149,7 @@ export const answerCardTrade = onCall({ region: CARDS_REGION }, async (request) 
       tx.delete(offerNotification(id))
     } else {
       tx.set(db.collection('notifications').doc(),
-        notification(trade.fromUid, `card-trade-${status}`, caller.username))
+        notification(trade.fromUid, `card-trade-${status}`, caller.username, id))
     }
   })
   return { ok: true }

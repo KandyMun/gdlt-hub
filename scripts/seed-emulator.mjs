@@ -38,6 +38,10 @@ for (const u of USERS) {
   })
 }
 
+// The member that nobody signs in to (add-claude.mjs).
+const { uid: claude, ...profile } = JSON.parse(readFileSync(new URL('./claude-account.json', import.meta.url), 'utf8'))
+await db.collection('users').doc(claude).set({ ...profile, createdAt: Date.now() })
+
 const levels = JSON.parse(readFileSync(new URL('./cleaned-levels.json', import.meta.url), 'utf8'))
 // Rarer the higher a level is placed, just to have something to draw.
 const rarity = (place) =>

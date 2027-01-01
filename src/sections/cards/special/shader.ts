@@ -1,5 +1,6 @@
 import { createContext } from 'react'
-import { CARD_H, CARD_W, solidOf } from './design'
+import { CARD_H, CARD_W, isLight, solidOf } from './design'
+import { addressOf } from './files'
 
 // Draws the shaders of special cards. A shader is a small program for the graphics card that
 // works out the colour of every point. It only gets the pictures and numbers listed here and
@@ -32,6 +33,14 @@ function watchFrames(video: HTMLVideoElement) {
   video.requestVideoFrameCallback(next)
 }
 
+const closed = new WeakSet<Source>()
+export function closeSource(el: HTMLImageElement | HTMLVideoElement) {
+  closed.add(el)
+  forget(el)
+  if (el instanceof HTMLVideoElement) el.pause()
+  el.removeAttribute('src')
+}
+
 export function openSource({ addresses, video }: ShaderPicture, onLoad: () => void, onError?: () => void): HTMLImageElement | HTMLVideoElement {
   const el = video ? document.createElement('video') : new Image()
   el.crossOrigin = 'anonymous'
@@ -49,7 +58,9 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
   let at = 0
   function next(): boolean {
     if (at >= addresses.length) return false
-    el.src = forShader(addresses[at++])
+    const address = addresses[at++]
+    if (video && isLight(address)) addressOf(address).then((a) => { if (!closed.has(el)) el.src = a === address ? forShader(a) : a })
+    else el.src = forShader(address)
     return true
   }
   el.onerror = () => { if (!next()) onError?.() }

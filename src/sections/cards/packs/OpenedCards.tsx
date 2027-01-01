@@ -8,11 +8,11 @@ import { cardsN, txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
 import { SignedTag } from '../Marks'
-import { calm } from './beats'
+import { SPECIAL, calm } from './beats'
 import { oneIn, percent } from './odds'
 
 // The cards at the end of an opening. One pack: in the order they were drawn, with the
-// rarest one and the signed ones marked. Several packs: those first, then by rarity, with a card of its
+// rarest one, the special and the signed ones marked. Several packs: those first, then by rarity, with a card of its
 // own only for what is new or has a type; the rest lie in one pile per rarity.
 
 export interface Opened { card: DrawnCard; level: CardLevel }
@@ -69,8 +69,9 @@ export default function OpenedCards({ cards, pool, settings, many }: {
   const [spread, setSpread] = useState<string[]>([]) // rarities whose pile was laid out
   // Signed ones have no chance to compare, so the rarest is one of the others.
   const signed = cards.length < 2 ? [] : cards.filter((c) => c.card.signed)
+  const specials = cards.length < 2 ? [] : cards.filter((c) => !c.card.signed && c.card.types.includes(SPECIAL))
   const rarest = cards.length < 2 ? undefined : cards.filter((c) => !c.card.signed).sort(byRarest(settings))[0]
-  const best = [...signed, ...(rarest ? [rarest] : [])]
+  const best = [...signed, ...specials, ...(rarest && !specials.includes(rarest) ? [rarest] : [])]
   const chance = rarest ? exactChance(pool, settings, rarest.card) : 0
   const tiles = !many ? cards.map((c) => [c])
     : [...best.map((c) => [c]), ...sorted(cards.filter((c) => !best.includes(c)), settings, spread)]
@@ -123,7 +124,7 @@ export default function OpenedCards({ cards, pool, settings, many }: {
             data-kept={tile.some(kept) ? '' : undefined}
             style={{ '--i': i % PAGE, '--rarity': colour } as React.CSSProperties}
           >
-            {best.includes(tile[0]) && <span className="po-label">{isRarest ? txt.rarest : txt.signed}</span>}
+            {best.includes(tile[0]) && <span className="po-label">{card.signed ? txt.signed : specials.includes(tile[0]) ? txt.specialShow : txt.rarest}</span>}
             {tile.length > 1 ? (
               <button
                 type="button"

@@ -160,6 +160,7 @@ export const txt = {
   replay: 'Ištraukimo animacija',
   replayAgain: 'Rodyti dar kartą',
   skipShow: 'Praleisti',
+  loadingShow: 'Kraunama animacija…',
   turnFirst: 'Atversti kortą',
   turnHint: 'Paspausk kortą, kad ją atverstum.',
   nextCard: 'Kita korta',
@@ -226,14 +227,30 @@ export const txt = {
   send: 'Siųsti pasiūlymą',
   sending: 'Siunčiama…',
   sent: 'Pasiūlymas išsiųstas.',
-  incoming: 'Gauti pasiūlymai',
-  outgoing: 'Išsiųsti pasiūlymai',
+  waitsForYou: 'Laukia tavęs',
+  waitsForOther: 'Laukia kito žaidėjo',
+  now: 'ką tik',
+  tradeFrom: 'nuo', // …the name
+  tradeTo: 'žaidėjui', // …the name
+  tradeCounts: (give: number, get: number) => `Atiduodi ${give} · gauni ${get}`,
+  tradeTitle: (number: string) => `Mainai ${number}`,
+  tradeValue: 'Vertė šiandien:', // …"210 už 213"
+  tradeFor: 'už',
+  askChange: 'Prašyti keitimų',
+  askChangeNote: 'Ką norėtum pakeisti? (nebūtina)',
+  askChangeSend: 'Siųsti prašymą',
+  changeWanted: (name: string) => `${name} prašo pakeisti pasiūlymą`,
+  changeWantedByYou: 'Paprašei pakeisti pasiūlymą',
+  cancelTrade: 'Atšaukti pasiūlymą',
+  editTrade: 'Keisti pasiūlymą',
+  editTradeOf: (number: string) => `Keisti pasiūlymą ${number}`,
+  editTradeStop: 'Nekeisti',
   history: 'Istorija',
   noTrades: 'Kol kas nieko nėra.',
   accept: 'Priimti',
   decline: 'Atmesti',
   cancel: 'Atšaukti',
-  status: { pending: 'Laukiama', accepted: 'Įvyko', declined: 'Atmesta', cancelled: 'Atšaukta' } as Record<string, string>,
+  status: { pending: 'Laukiama', changes: 'Prašoma keitimų', accepted: 'Priimta', declined: 'Atmesta', cancelled: 'Atšaukta' },
   offerTrade: 'Siūlyti mainus',
   theyHaveNone: 'Šis žaidėjas kortų neturi.',
   youHaveNone: 'Kortų dar neturi.',
@@ -330,7 +347,7 @@ export const txt = {
   imageFull: 'Pilnos kortos nuotrauka',
   imageFullHint: 'Stačia, 1320×1848 (5:7). Jei neįkelta, naudojama paprastos kortos nuotrauka.',
   animation: 'Specialios kortos animacija',
-  animationHint: 'GIF iki 15 MB, geriausia 660×924. Naudojama tik tada, kai lygis neturi dirbtuvėse sukurtos specialios kortos.',
+  animationHint: 'GIF iki 4 MB ir ne didesnis už kortą, 660×924. Naudojama tik tada, kai lygis neturi dirbtuvėse sukurtos specialios kortos.',
   design: 'dizainas',
   upload: 'Įkelti',
   uploading: 'Įkeliama…',
@@ -339,7 +356,7 @@ export const txt = {
   releaseDate: 'Išleidimo data',
   description: 'Trumpas aprašymas',
   preview: 'Peržiūra',
-  designBy: 'Kortos autorius:',
+  designBy: (many: boolean) => (many ? 'Kortos autoriai:' : 'Kortos autorius:'),
 
   // Settings
   settingsOnlyAdmin: 'Nustatymus gali keisti tik svetainės administratorius.',
@@ -380,6 +397,7 @@ const errors: Record<string, string> = {
   'trade-self': 'Su savimi mainytis negalima.',
   'trade-empty': 'Pridėk bent vieną kortą.',
   'trade-they-lack': 'Kitas žaidėjas šių kortų nebeturi.',
+  'trade-changed': 'Pasiūlymas ką tik pasikeitė. Peržiūrėk jį dar kartą.',
   'trade-closed': 'Šis pasiūlymas jau uždarytas.',
   'too-many-trades': 'Per daug neatsakytų pasiūlymų. Atšauk dalį senų.',
   'no-player': 'Tokio žaidėjo nebėra.',
@@ -391,6 +409,8 @@ const errors: Record<string, string> = {
   'bad-description': 'Aprašymas per ilgas (iki 300 simbolių).',
   'bad-releaseDate': 'Netinkama data.',
   'too-large': 'Failas per didelis (iki 15 MB).',
+  'too-large-on-card': 'Failas per didelis: ant kortos dedamas vaizdas gali būti iki 4 MB. Video užtenka 30 kadrų per sekundę.',
+  'big-on-card': 'Vaizdas didesnis už kortą: jis gali būti iki 660 taškų pločio ir 924 taškų aukščio. Sumažink jį ir įkelk iš naujo.', // CARD_W and CARD_H
   type: 'Tinka tik JPG, PNG, WebP, AVIF arba GIF paveikslėlis.',
   'too-many-files': 'Per dieną galima įkelti iki 50 failų. Pabandyk rytoj.',
   'type-font': 'Šio failo naršyklė neatpažino kaip šrifto. Tinka TTF, OTF, WOFF ir WOFF2. Jei parsisiuntei ZIP, pirma jį išskleisk.',
@@ -414,7 +434,7 @@ const errors: Record<string, string> = {
   'no-level': 'Šio lygio LTCL sąraše nebėra.',
   'too-many-designs': 'Jau turi 30 darbų. Ištrink nebereikalingus.',
   'design-changed': 'Dizainas per tą laiką pasikeitė. Peržiūrėk jį dar kartą.',
-  'own-design': 'Savo darbo patvirtinti negali. Tai turi padaryti kitas administratorius arba LTCL moderatorius.',
+  'own-design': 'Darbo, prie kurio dirbi, patvirtinti negali. Tai turi padaryti kitas administratorius arba LTCL moderatorius.',
   'no-autograph': 'Pirma įkelk savo autografą.',
   'empty-picture': 'Šioje nuotraukoje nieko nesimato: ji visa permatoma.',
   'no-user': 'Tokio nario svetainėje nėra. Įrašyk jo Discord vardą be klaidų.',
@@ -424,14 +444,27 @@ const errors: Record<string, string> = {
   'not-your-level': 'Autografą dėti gali tik lygio kūrėjai ir verifier. Jei tai tu, bet svetainėje vadiniesi kitaip nei LTCL, paprašyk administracijos susieti tavo vardą.',
   'autograph-final': 'Patvirtinto autografo keisti nebegalima.',
   'no-special': 'Šis lygis dar neturi patvirtintos specialios kortos.',
+  'people-final': 'Autografas jau patvirtintas, todėl žmones prie jo keisti gali tik administracija.',
+  'too-many-people': 'Prie vieno darbo galima pridėti iki 10 žmonių.',
   'design-used': 'Šis darbas naudojamas kortose. Pirma jį iš ten turi išimti administracija.',
 }
+
+// How long ago: "prieš 3 d.".
+const AGO = new Intl.RelativeTimeFormat('lt', { style: 'short' })
+export function ago(ms: number): string {
+  const minutes = Math.max(0, (Date.now() - ms) / 60_000)
+  const [n, unit] = minutes < 60 ? [minutes, 'minute'] as const : minutes < 60 * 24 ? [minutes / 60, 'hour'] as const
+    : minutes < 60 * 24 * 60 ? [minutes / 60 / 24, 'day'] as const : [minutes / 60 / 24 / 30, 'month'] as const
+  return n < 1 ? txt.now : AGO.format(-Math.floor(n), unit)
+}
+
+// What the server calls an error. Firebase may add the HTTP status after it: "not-enough-currency [400]".
+export const codeOf = (e: unknown): string => (e instanceof Error ? e.message.replace(/ \[\d+\]$/, '') : '')
 
 export function errorText(e: unknown): string {
   if ((e as { code?: string } | null)?.code === 'storage/unauthorized') {
     return 'Įkelti failo neleista. Gali būti, kad failų saugyklos (Storage) taisyklės dar neįdiegtos.'
   }
-  // Firebase may add the HTTP status after the code: "not-enough-currency [400]".
-  const code = e instanceof Error ? e.message.replace(/ \[\d+\]$/, '') : ''
+  const code = codeOf(e)
   return errors[code] ?? errors[code.toLowerCase()] ?? 'Nepavyko. Pabandyk dar kartą.'
 }

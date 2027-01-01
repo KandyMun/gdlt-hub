@@ -6,6 +6,8 @@ import { useAuth } from '../shared/AuthContext'
 export interface Notification {
   id: string
   type?: 'comment' | 'mention' | 'card-trade-offer' | 'card-trade-accepted' | 'card-trade-declined'
+    | 'card-trade-changes' // `postId` of these is the trade, and empty in older ones
+    | 'card-design-shared' // `postId` and `postTitle` are of the design and its level
   postId: string
   postTitle: string
   commenterUsername: string

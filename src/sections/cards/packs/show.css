@@ -92,6 +92,11 @@
 .show-special {
   position: relative;
   isolation: isolate; /* the effect around the card is behind it */
+}
+.show-waiting .show-special {
+  opacity: 0; /* it is there already, so that its pictures have time to load */
+}
+.show-usual .show-special {
   animation: show-special var(--show) both;
 }
 .show-title {
@@ -180,8 +185,21 @@
 .show-waiting {
   animation: show-in 0.4s both;
 }
+.show-loading {
+  align-self: end;
+  z-index: 1;
+  margin-bottom: 5.5rem;
+  color: #d4d4d4;
+  font-size: 0.875rem;
+  animation: show-in 0.4s both;
+}
 .show-waiting .show-plain {
   animation: show-breathe 1.2s ease-in-out infinite alternate;
+}
+
+/* Moving pictures of the cards under it. */
+[data-covered] :is(.sp, .sf, .gc-marks) img:not(.show *) {
+  visibility: hidden;
 }
 
 @keyframes show-in {

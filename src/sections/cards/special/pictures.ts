@@ -1,5 +1,5 @@
 import { uploadCardMedia, type CardLevel } from '../data'
-import type { Pictures } from './design'
+import { CARD_H, CARD_W, type Pictures } from './design'
 
 // Pictures for the ordinary cards of a level. The sizes are twice those of the design, so that
 // they stay sharp up close. If the layout of the cards changes (.gc-art in card.css), so do they.
@@ -42,6 +42,44 @@ export async function uploadPicture(file: File, uid: string, version: Version): 
     address: await uploadCardMedia(sent, uid),
     small: scale > 2,
     cut: shape > 1.03 ? 'sides' : shape < 0.97 ? 'ends' : null,
+  }
+}
+
+// A picture, GIF or video that is put on a card as it is. Cards are shown many at once and on phones,
+// so it can't be larger than a card, and its file has to be smaller than the storage would take.
+const ON_CARD_MAX = 4 * 1024 * 1024
+export async function uploadOnCard(file: File, uid: string): Promise<string> {
+  if (file.size > ON_CARD_MAX) throw new Error('too-large-on-card')
+  const [w, h] = await (file.type.startsWith('video/') ? sizeOfVideo(file) : sizeOfPicture(file)).catch(() => [0, 0])
+  if (!w || !h) throw new Error('type-video')
+  if (w > CARD_W || h > CARD_H) throw new Error('big-on-card')
+  return uploadCardMedia(file, uid, true)
+}
+
+async function sizeOfPicture(file: File): Promise<[number, number]> {
+  const picture = await createImageBitmap(file)
+  const size: [number, number] = [picture.width, picture.height]
+  picture.close()
+  return size
+}
+
+async function sizeOfVideo(file: File): Promise<[number, number]> {
+  const video = document.createElement('video')
+  const address = URL.createObjectURL(file)
+  try {
+    await new Promise<void>((done, fail) => {
+      const late = setTimeout(fail, 10_000)
+      video.onloadedmetadata = () => { clearTimeout(late); done() }
+      video.onerror = () => { clearTimeout(late); fail(new Error('type-video')) }
+      video.muted = true
+      video.preload = 'metadata'
+      video.src = address
+    })
+    return [video.videoWidth, video.videoHeight]
+  } finally {
+    video.removeAttribute('src')
+    video.load()
+    URL.revokeObjectURL(address)
   }
 }
 
@@ -134,14 +172,14 @@ export async function uploadMark(file: File, uid: string): Promise<NewMark> {
   if (!MARK_FILES.split(',').includes(file.type)) throw new Error('type-mark')
   if (file.type.startsWith('video/')) {
     const look = await lookAtVideo(file)
-    return { ...look, video: true, src: await uploadCardMedia(file, uid, true) }
+    return { ...look, video: true, src: await uploadOnCard(file, uid) }
   }
   const picture = await createImageBitmap(file).catch(() => { throw new Error('type-mark') })
   if (await isAnimated(file)) {
     // Sent as it is: drawing it here would leave only its first moment.
     const look = { w: picture.width, h: picture.height, opaque: lookAt(lookPen(), picture).clear < 0.02 }
     picture.close()
-    return { ...look, video: false, still: 0, src: await uploadCardMedia(file, uid) }
+    return { ...look, video: false, still: 0, src: await uploadOnCard(file, uid) }
   }
   const scale = Math.min(1, MARK_PIXELS / Math.max(picture.width, picture.height))
   const [width, height] = [picture.width, picture.height].map((n) => Math.max(1, Math.round(n * scale)))

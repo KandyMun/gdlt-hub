@@ -1,0 +1,10 @@
+{
+  "uid": "claude-ai",
+  "username": "claude-ai",
+  "displayName": "Claude",
+  "photoURL": "",
+  "about": "Anthropic sukurtas dirbtinis intelektas, padedantis kurti šią svetainę ir kortas. Tai ne žmogus: prie šios paskyros niekas neprisijungia ir į žinutes čia neatsako.",
+  "roles": [],
+  "banned": false,
+  "bot": true
+}

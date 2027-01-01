@@ -20,8 +20,10 @@ export async function mergeCardAccounts(
   await moveCardNames(fromUid, toUid, toName)
   await moveSigned(fromUid, toUid, toName)
 
-  const open = await trades.where('participants', 'array-contains', fromUid).where('status', '==', 'pending').get()
-  for (const t of open.docs) await t.ref.update({ status: 'cancelled', resolvedAt: Date.now() })
+  for (const status of ['pending', 'changes']) {
+    const open = await trades.where('participants', 'array-contains', fromUid).where('status', '==', status).get()
+    for (const t of open.docs) await t.ref.update({ status: 'cancelled', resolvedAt: Date.now() })
+  }
 
   // Cards move in groups to stay within the size of one transaction. Each group
   // is complete on its own, so running the merge again after a failure is safe.

@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { RARITIES, type CardId } from '../rules'
 import { imagesOf, type CardLevel } from '../data'
 import { usePicture } from '../usePicture'
-import { hexOf, isRarity, LEVEL_PICTURE, RARITY, solidOf, type Coded, type Design, type Layer, type LayerOf } from './design'
+import { CARD_H, CARD_W, hexOf, isRarity, LEVEL_PICTURE, RARITY, solidOf, type Coded, type Design, type Layer, type LayerOf } from './design'
 import { useSpecial } from './designs'
 import { useFont } from './fonts'
 import type { ShaderPicture } from './shader'
@@ -77,7 +77,7 @@ function Contents({ layer, design, level, stars, copyId, seed, rarity, running }
       const style = { objectFit: layer.fit, borderRadius: u(layer.round) }
       if (layer.src === LEVEL_PICTURE) return <LevelPicture level={level} className="sp-fill" style={style} />
       return layer.video
-        ? <Video src={layer.src} running={running} still={design.still} style={style} />
+        ? <Video src={layer.src} running={running} still={design.still} style={style} poster={design.posters?.[layer.src]} instead={layer.w * layer.h > (CARD_W * CARD_H) / 2 && <LevelPicture level={level} className="sp-fill" style={style} />} />
         : <img src={layer.src} alt="" draggable={false} className="sp-fill" style={style} />
     }
     case 'text': return <Words layer={layer} text={fill(layer.text, level, copyId)} />

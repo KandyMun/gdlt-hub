@@ -5,6 +5,7 @@ import SpecialShow from '../packs/SpecialShow'
 import { Button } from '../ui'
 import { CLIP_FILES, clipFor, filmHasSound, hasSound, uploadClip } from './clips'
 import { Num } from './controls'
+import { useHeld } from './onstage'
 import { CARD_SIZES, readPlaces, SHOW_SECONDS, SOUND_LOUDEST, SOUND_SECONDS, type Clip, type Design, type Place, type Show } from './design'
 import { wtxt } from './text'
 import Upload from './Upload'
@@ -27,6 +28,15 @@ export function ShowFrames({ show, onSeconds, onPlace }: {
   const { at } = show
   const screens = useRef<HTMLDivElement>(null)
   const before = useRef(at)
+  const held = useHeld()
+  const waits = useRef(held)
+  useEffect(() => {
+    waits.current = held
+    for (const film of screens.current?.querySelectorAll('video') ?? []) {
+      if (held) film.pause()
+      else film.play().catch(() => {})
+    }
+  }, [held])
   useEffect(() => {
     if (before.current === at) return
     before.current = at
@@ -35,7 +45,7 @@ export function ShowFrames({ show, onSeconds, onPlace }: {
       film.pause()
       film.currentTime = Math.min(at, film.duration - LAST)
     }
-    const timer = setTimeout(() => films.forEach((film) => { film.play().catch(() => {}) }), 1500)
+    const timer = setTimeout(() => { if (!waits.current) films.forEach((film) => { film.play().catch(() => {}) }) }, 1500)
     return () => clearTimeout(timer)
   }, [at])
   return (

@@ -290,6 +290,7 @@ export interface Design {
   show: Show | null
   aura: Aura
   title: Title
+  posters?: Record<string, string> // pictures to show until its videos are here, by their addresses; never saved
 }
 
 const DESIGN = { background: colour('#17161c'), frame: yes(true), still: num(1, 0, 60) }
@@ -325,6 +326,42 @@ export function readDesign(raw: unknown, allowed: (address: string) => boolean =
   const show = readShow(raw.show, allowed)
   if (sound === undefined || show === undefined) return null
   return { ...read(DESIGN, raw), layers, sound, show, aura: readAura(raw.aura), title: readTitle(raw.title) } as Design
+}
+
+// Lighter versions of a video of an approved design, made by the server (lighten.ts) and kept beside
+// the design. What is missing couldn't be made, or wasn't any smaller.
+export interface Light {
+  src: string // the uploaded one
+  normal?: string
+  small?: string // for slow connections
+  poster?: string // of a video on the card: what it shows when it stands still
+}
+
+// What their names have in them after that of the uploaded one. Change it when they are to be made in
+// another way, or the old ones are used again.
+export const LIGHT = '-light1-'
+export const isLight = (address: string) => address.includes(LIGHT)
+
+// The design with them in place of the uploaded ones.
+export function lightened(design: Design, lights: Light[], slow: boolean): Design {
+  const posters: Record<string, string> = {}
+  const pick = (src: string) => {
+    const light = lights.find((l) => l.src === src)
+    const now = (slow && light?.small) || light?.normal || light?.small || src
+    if (light?.poster) posters[now] = light.poster
+    return now
+  }
+  const clip = (c: Clip | null) => {
+    const src = c && pick(c.src)
+    return c && src !== c.src ? { ...c, src: src!, gif: 0 } : c // a GIF has become a video
+  }
+  const { show } = design
+  return {
+    ...design,
+    layers: design.layers.map((l) => (l.kind === 'picture' && l.video ? { ...l, src: pick(l.src) } : l)),
+    show: show && { ...show, wide: clip(show.wide), tall: clip(show.tall) },
+    posters,
+  }
 }
 
 // The other thing made in the workshop: pictures for a level's ordinary cards, whose layout
@@ -379,7 +416,7 @@ export function readMark(raw: unknown, allowed: (address: string) => boolean = (
 export const SIGNED_TYPES = ['special', 'fullart'] as const // the cards that can be signed, whatever other types they have
 // The types a drawn card keeps when it gets an autograph; it loses all the others.
 export const signedTypes = (types: string[]) => types.filter((t) => (SIGNED_TYPES as readonly string[]).includes(t))
-export const RUN_MAX = 100 // signed cards of one autograph
+export const RUN_MAX = 10 // signed cards of one autograph; some were approved with more, and keep it
 
 // What its maker works on.
 export interface AutographDraft {
@@ -392,6 +429,7 @@ export interface AutographDraft {
 export interface Autograph extends AutographDraft {
   mark: Mark
   by: string // username of the one who signed
+  others?: string[] // usernames of those who helped; missing in the first ones
   given: number // how many are given out already
   open: boolean // staff haven't stopped it
   got?: Record<string, Got> // who drew each one, by its number; the first ones were given out before this was kept

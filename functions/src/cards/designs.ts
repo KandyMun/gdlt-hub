@@ -2,13 +2,14 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { CARDS_REGION, hasSpecialCard } from './rules'
-import { DESIGN_MAX, PICTURES, maySign, readAutograph, readDesign, readPictures } from './design'
+import { DESIGN_MAX, PICTURES, RUN_MAX, maySign, readAutograph, readDesign, readPictures } from './design'
 import { namesOf } from './names'
-import { cardRef, getCaller, refuse } from './store'
+import { cardRef, getCaller, refuse, type Caller } from './store'
 
 // The workshop: anyone signed in makes special cards, or pictures for the ordinary cards of a
 // level, and staff let them onto the cards everyone sees. A level's creators and verifier can
-// also put their autographs on its cards.
+// also put their autographs on its cards. Its maker can let others work on a special card or an
+// autograph too: they save and send it in like the maker, and are named on the card.
 //
 //   cardDesigns/{id}         what makers work on: drafts, sent in, returned and approved
 //   cardSpecials/{levelId}   the approved design of a level, a copy that its maker can't change
@@ -17,6 +18,7 @@ import { cardRef, getCaller, refuse } from './store'
 //   cards/{levelId}.autographs approved autographs (autographs.ts)
 
 const DESIGNS_MAX = 30 // per person
+const PEOPLE_MAX = 10 // who work on one design, besides its maker
 const designs = db.collection('cardDesigns')
 const specialRef = (levelId: number) => db.collection('cardSpecials').doc(String(levelId))
 
@@ -36,13 +38,25 @@ const readId = (v: unknown): string => {
   return v
 }
 
+// Who else works on a design. `peopleUids` is the same, in a form that can be searched.
+interface Person { uid: string; username: string }
+type Saved = FirebaseFirestore.DocumentData | undefined
+const peopleOf = (d: Saved): Person[] => d?.people ?? []
+const setPeople = (people: Person[]) => ({ people, peopleUids: people.map((p) => p.uid) })
+const worksOn = (d: Saved, caller: Caller) => d?.authorUid === caller.uid || peopleOf(d).some((p) => p.uid === caller.uid)
+const othersOf = (d: Saved) => peopleOf(d).map((p) => p.username) // as they are named on the card
+const inviteRef = (id: string, uid: string) => db.collection('notifications').doc(`design-${id}-${uid}`)
+
 /**
  * Save a design, a new one when there is no id. `submit` also sends it to staff. Saving one
  * that was sent in takes it back; a design already in packs stays there as it was approved.
  * With `pictures` in place of `design` it is a set of pictures for the ordinary cards, with
  * `autograph` an autograph, which can't be changed once it is approved.
  *
- * Client: httpsCallable(cardFunctions, 'saveCardDesign')({ id?, levelId, design | pictures | autograph, submit? })
+ * `base` is the version the changes were made to (`updatedAt`). If somebody else has saved since,
+ * nothing is saved: the site puts the two together and tries again (special/together.ts).
+ *
+ * Client: httpsCallable(cardFunctions, 'saveCardDesign')({ id?, levelId, design | pictures | autograph, submit?, base? })
  */
 export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) => {
   const caller = await getCaller(request)
@@ -69,8 +83,8 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
   }
   if (submit && empty) throw refuse(empty)
 
-  const names = autograph ? await namesOf(caller) : []
-  const now = Date.now()
+  const { base } = request.data
+  let now = Date.now()
   const ref = id === undefined ? designs.doc() : designs.doc(readId(id))
   const status = submit ? 'submitted' : 'draft'
   await db.runTransaction(async (tx) => {
@@ -82,19 +96,26 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
     ])
     if (id !== undefined) {
       if (!old.exists) throw refuse('no-design')
-      if (old.data()?.authorUid !== caller.uid) throw new HttpsError('permission-denied', 'not-yours')
+      if (!worksOn(old.data(), caller)) throw new HttpsError('permission-denied', 'not-yours')
       if (KINDS.some((kind) => !old.data()?.[kind] !== !made[kind])) throw new HttpsError('invalid-argument', 'bad-design')
+      if (base !== undefined && old.data()?.updatedAt !== base) throw refuse('design-changed')
     }
+    now = Math.max(Date.now(), (old.data()?.updatedAt ?? 0) + 1)
+    const author = id === undefined || old.data()?.authorUid === caller.uid ? caller
+      : { uid: old.data()!.authorUid as string, username: old.data()!.authorName as string }
     if (!level.exists) throw refuse('no-level')
     if (mine && mine.size >= DESIGNS_MAX) throw refuse('too-many-designs')
     if (autograph) {
-      if (!maySign(level.data()!, names)) throw refuse('not-your-level')
+      if (!maySign(level.data()!, await namesOf(author))) throw refuse('not-your-level')
       if (old.data()?.status === 'approved' || card?.data()?.autographs?.[ref.id]) throw refuse('autograph-final')
       if (submit && autograph.type === 'special' && !hasSpecialCard(card?.data() ?? {})) throw refuse('no-special')
     }
     tx.set(ref, {
-      authorUid: caller.uid,
-      authorName: caller.username,
+      authorUid: author.uid,
+      authorName: author.username,
+      ...setPeople(peopleOf(old.data())),
+      savedBy: caller.username,
+      approvedBy: old.data()?.approvedBy ?? null, // of the version in packs
       levelId,
       ...made,
       status,
@@ -150,14 +171,17 @@ export const reviewCardDesign = onCall({ region: CARDS_REGION }, async (request)
     }
     if (d.status !== 'submitted' || d.updatedAt !== updatedAt) throw refuse('design-changed')
     // What staff make goes the same way as anyone else's: somebody else has to approve it.
-    if (answer === 'approve' && d.authorUid === caller.uid) throw refuse('own-design')
-    tx.update(ref, { status: answer === 'approve' ? 'approved' : 'returned', note, reviewedBy: caller.uid })
+    if (answer === 'approve' && worksOn(d, caller)) throw refuse('own-design')
+    tx.update(ref, {
+      status: answer === 'approve' ? 'approved' : 'returned', note, reviewedBy: caller.uid,
+      ...(answer === 'approve' && { approvedBy: { uid: caller.uid, username: caller.username } }),
+    })
     if (answer === 'approve') {
-      const by = { designId: ref.id, authorName: d.authorName }
+      const by = { designId: ref.id, authorName: d.authorName, others: othersOf(d) }
       if (d.autograph) {
         if (d.autograph.type === 'special' && !hasSpecialCard(card.data() ?? {})) throw refuse('no-special')
         tx.set(cardRef(d.levelId), {
-          levelId: d.levelId, autographs: { [ref.id]: { ...d.autograph, by: d.authorName, given: 0, open: true } },
+          levelId: d.levelId, autographs: { [ref.id]: { ...d.autograph, run: Math.min(d.autograph.run, RUN_MAX), by: d.authorName, others: othersOf(d), given: 0, open: true } },
         }, { merge: true })
       } else if (d.pictures) {
         // One that wasn't uploaded leaves the card's present picture, maybe someone else's.
@@ -171,6 +195,63 @@ export const reviewCardDesign = onCall({ region: CARDS_REGION }, async (request)
         tx.set(cardRef(d.levelId), { levelId: d.levelId, special: by }, { merge: true })
         tx.set(specialRef(d.levelId), { ...by, design: d.design, at: Date.now() })
       }
+    }
+  })
+  return { ok: true }
+})
+
+/**
+ * Let somebody else work on a special card or an autograph, or take them off it: its maker or
+ * staff. Anyone can take themselves off. The names on a card that is in packs already change only
+ * when staff do this, or when the design is approved again.
+ *
+ * Client: httpsCallable(cardFunctions, 'shareCardDesign')({ id, add: uid } | { id, remove: uid })
+ */
+export const shareCardDesign = onCall({ region: CARDS_REGION }, async (request) => {
+  const caller = await getCaller(request)
+  const ref = designs.doc(readId(request.data?.id))
+  const { add, remove } = request.data ?? {}
+  const uid = add ?? remove
+  if (typeof uid !== 'string' || !/^[^/]{1,128}$/.test(uid) || (add && remove)) throw new HttpsError('invalid-argument', 'no-player')
+
+  await db.runTransaction(async (tx) => {
+    const [found, user] = await tx.getAll(ref, db.collection('users').doc(uid))
+    const d = found.data()
+    if (!d) throw refuse('no-design')
+    if (d.pictures) throw new HttpsError('invalid-argument', 'bad-design')
+    const [card, level] = await tx.getAll(cardRef(d.levelId), db.collection('levels').doc(String(d.levelId)))
+    const leaves = remove === caller.uid && worksOn(d, caller)
+    if (d.authorUid !== caller.uid && !caller.isStaff && !leaves) throw new HttpsError('permission-denied', 'not-yours')
+    const signed = card.data()?.autographs?.[ref.id]
+    if (signed && !caller.isStaff) throw refuse('people-final')
+
+    const before = peopleOf(d)
+    const others = before.filter((p) => p.uid !== uid)
+    if (add) {
+      if (!user.exists || user.data()?.banned) throw refuse('no-user')
+      if (uid === d.authorUid || others.length < before.length) return
+      if (others.length >= PEOPLE_MAX) throw refuse('too-many-people')
+      others.push({ uid, username: String(user.data()?.username) })
+      // By the design and the person, so that adding them over and over sends one.
+      if (uid !== caller.uid && !user.data()?.bot) {
+        tx.set(inviteRef(ref.id, uid), {
+          userId: uid, type: 'card-design-shared', commenterUsername: caller.username,
+          postId: ref.id, postTitle: String(level.data()?.name ?? d.levelId), commentPreview: '',
+          createdAt: Date.now(), read: false,
+        })
+      }
+    } else {
+      if (others.length === before.length) return
+      tx.delete(inviteRef(ref.id, uid))
+    }
+    // Staff who have it open look again at who made it.
+    tx.update(ref, { ...setPeople(others), updatedAt: Math.max(Date.now(), d.updatedAt + 1) })
+    if (!caller.isStaff) return
+    const names = { others: others.map((p) => p.username) }
+    if (signed) tx.set(cardRef(d.levelId), { autographs: { [ref.id]: names } }, { merge: true })
+    else if (card.data()?.special?.designId === ref.id) {
+      tx.set(cardRef(d.levelId), { special: names }, { merge: true })
+      tx.set(specialRef(d.levelId), names, { merge: true })
     }
   })
   return { ok: true }
@@ -202,4 +283,17 @@ export async function moveCardDesigns(fromUid: string, toUid: string, toName: st
   const batch = db.batch()
   for (const d of found.docs) batch.update(d.ref, { authorUid: toUid, authorName: toName })
   await batch.commit()
+
+  // Also where either of them works on somebody's design, and never one person twice.
+  for (const uid of [fromUid, toUid]) {
+    const shared = await designs.where('peopleUids', 'array-contains', uid).select().get()
+    for (const { ref } of shared.docs) {
+      await db.runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data()
+        if (!d) return
+        const people = peopleOf(d).map((p) => (p.uid === fromUid ? { uid: toUid, username: toName } : p))
+        tx.update(ref, setPeople(people.filter((p, i) => p.uid !== d.authorUid && people.findIndex((q) => q.uid === p.uid) === i)))
+      })
+    }
+  }
 }

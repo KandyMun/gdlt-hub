@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../../shared/AuthContext'
 import { useFileDrop } from '../../../shared/useFileDrop'
 import { hasSpecialCard } from '../rules'
@@ -8,15 +8,15 @@ import { Button, Select, panelCls } from '../ui'
 import CardView from '../CardView'
 import Arrange from './Arrange'
 import { Num } from './controls'
-import { CARD_H, CARD_W, MARK_MAX, MARK_MIN, newLayer, readAutograph, readMark, RUN_MAX, SIGNED_TYPES, type AutographDraft, type Mark } from './design'
+import { CARD_H, CARD_W, MARK_MAX, MARK_MIN, newLayer, readMark, RUN_MAX, SIGNED_TYPES, type AutographDraft, type Mark } from './design'
 import { saveDesign, useMyDesigns, type SavedAutograph } from './designs'
 import { boxOf } from './lines'
 import { MARK_FILES, uploadMark } from './pictures'
 import SoundField from './SoundField'
 import { wtxt } from './text'
+import { mergeAutograph, readOwnAutograph, useTogether } from './together'
 
 const FIRST_SIZE = 320 // of the longer side
-const asText = (a: AutographDraft) => JSON.stringify(readAutograph(a)) // read as the server reads it, which rounds its place
 
 // The card with the autograph on it, as its owners will see it. `children` lie over it.
 export function AutographView({ level, autograph, rarity, children }: {
@@ -48,23 +48,19 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
   const [draft, setDraft] = useState(saved.autograph)
   const [arranging, setArranging] = useState(true)
   const [picked, setPicked] = useState(true)
-  const [busy, setBusy] = useState<'' | 'save' | 'upload'>('')
+  const [uploading, setUploading] = useState(false)
   const [opaque, setOpaque] = useState('') // address of an uploaded picture that has a background
-  const [error, setError] = useState('')
+  const { dirty, busy: saving, error, setError, save } = useTogether({
+    saved, theirs: saved.autograph, now: draft, read: readOwnAutograph, merge: mergeAutograph, rebase: setDraft,
+    send: (value, submit, base) => saveDesign({ id: saved.id, levelId: saved.levelId, autograph: value, submit, base }),
+  })
+  const busy = uploading || saving
   const preview = useRef<HTMLDivElement>(null)
   const { mark } = draft
-  const dirty = asText(draft) !== asText(saved.autograph)
 
   // The ones this person has used on other cards.
   const works = useMyDesigns(user?.uid)
   const mine = useMemo(() => new Map((works ?? []).flatMap((d) => (d.autograph?.mark ? [[d.autograph.mark.src, { ...d.autograph, mark: d.autograph.mark }] as const] : []))), [works])
-
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
-    addEventListener('beforeunload', ask)
-    return () => removeEventListener('beforeunload', ask)
-  }, [dirty])
 
   const set = (part: Partial<AutographDraft>) => setDraft((d) => ({ ...d, ...part }))
   const setMark = (to: (mark: Mark) => Partial<Mark>) => setDraft((d) => (d.mark ? { ...d, mark: readMark({ ...d.mark, ...to(d.mark) }) ?? d.mark } : d))
@@ -75,8 +71,8 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
   })
 
   async function upload(file: File | undefined) {
-    if (!file || !user || busy) return
-    setBusy('upload')
+    if (!file || !user || uploading) return
+    setUploading(true)
     setError('')
     try {
       const done = await uploadMark(file, user.uid)
@@ -86,20 +82,9 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
     } catch (e) {
       setError(errorText(e))
     }
-    setBusy('')
+    setUploading(false)
   }
   const { dragging, dropProps } = useFileDrop(upload)
-
-  async function save(submit = false) {
-    setBusy('save')
-    setError('')
-    try {
-      await saveDesign({ id: saved.id, levelId: saved.levelId, autograph: draft, submit })
-    } catch (e) {
-      setError(errorText(e))
-    }
-    setBusy('')
-  }
 
   const layer = useMemo(() => mark && newLayer('picture', 'mark', mark), [mark])
   const types = SIGNED_TYPES.filter((t) => t !== 'special' || hasSpecialCard(level) || t === draft.type)
@@ -111,8 +96,8 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
       <div className={`${panelCls} flex flex-wrap items-center gap-2`}>
         <p className="text-neutral-400 text-sm flex-1 min-w-60">{wtxt.autographIntro}</p>
         <span className={`text-sm ${dirty ? 'text-amber-300' : 'text-neutral-500'}`}>{dirty ? wtxt.unsaved : wtxt.saved}</span>
-        <Button look="good" disabled={!!busy || !dirty} onClick={() => save()}>{busy === 'save' ? wtxt.saving : wtxt.save}</Button>
-        <Button look="main" disabled={!!busy || !mark || !possible || (!dirty && saved.status === 'submitted')} onClick={() => save(true)}>{wtxt.submit}</Button>
+        <Button look="good" disabled={busy || !dirty} onClick={() => save()}>{saving ? wtxt.saving : wtxt.save}</Button>
+        <Button look="main" disabled={busy || !mark || !possible || (!dirty && saved.status === 'submitted')} onClick={() => save(true)}>{wtxt.submit}</Button>
         {error && <p className="w-full text-red-400 text-sm">{error}</p>}
       </div>
 
@@ -142,8 +127,8 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
             <h2 className={heading}>{wtxt.autographFile}</h2>
             <div {...dropProps} className={`rounded-lg border border-dashed p-3 flex flex-col gap-2 ${dragging ? 'border-violet-400 bg-violet-900/20' : 'border-neutral-700'}`}>
               <label className="self-start bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium px-3 py-1.5 rounded-lg cursor-pointer">
-                {busy === 'upload' ? wtxt.uploading : mark ? wtxt.replace : wtxt.file}
-                <input type="file" accept={MARK_FILES} disabled={!!busy} className="hidden"
+                {uploading ? wtxt.uploading : mark ? wtxt.replace : wtxt.file}
+                <input type="file" accept={MARK_FILES} disabled={uploading} className="hidden"
                   onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
               </label>
               <p className="text-neutral-500 text-xs">{wtxt.autographFileHint}</p>

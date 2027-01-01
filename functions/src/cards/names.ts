@@ -13,8 +13,8 @@ import { getCaller, refuse, type Caller } from './store'
 
 const namesRef = db.collection('cardSettings').doc('names')
 
-// Every name the caller goes by.
-export async function namesOf(caller: Caller): Promise<string[]> {
+// Every name a member goes by.
+export async function namesOf(caller: Pick<Caller, 'uid' | 'username'>): Promise<string[]> {
   const linked = readSignNames((await namesRef.get()).data())
   return [caller.username, ...(linked[caller.uid]?.names ?? [])]
 }
