@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef, type PoolCard } from './rules'
+import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, likelihood, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef, type PoolCard } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
 import { asShown, hasCopy, hasSigned, isVintage, partingOrder, plainOf, poolOf, setFavorite, shownCopy, typeSets, type CardLevel, type Stack } from './data'
 import { errorText, txt } from './text'
@@ -26,8 +26,7 @@ interface Tile {
 
 const PAGE = 30 // tiles shown at first; scrolling down adds as many again
 
-const NO_TYPE = 'none' // the filter for cards without any type
-const SIGNED = 'signed' // …and for the ones with an autograph, which stands among the types
+const SIGNED = 'signed' // the filter for cards with an autograph, which stands among the types
 
 const rarityRank = (id: string) => RARITIES.findIndex((r) => r.id === id)
 
@@ -52,7 +51,8 @@ const SORTS: Record<string, { label: string; order: (t: Tile, s: CardSettings, h
   duplicates: { label: txt.sortDuplicates, order: (t) => -(t.stack?.count ?? 0) },
 }
 
-// What also shows cards that aren't owned.
+// What also shows cards that aren't owned. There are thousands of them, so there no chosen type means
+// cards without any; the other lists show all of theirs.
 const canMiss = (show: string) => show === 'all' || show === 'missing'
 
 // What can't be shown while cards are picked for selling.
@@ -191,31 +191,27 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   const withMissing = canMiss(show)
   const missingOf = useMemo(() => (withMissing ? notOwned(levels, stacks) : new Map<CardLevel, Tile[]>()), [withMissing, levels, stacks])
 
-  // The tiles of one choice of rarities and types; no choice means any.
+  // The tiles of one choice of rarities and types. No rarity means any, no type: see `canMiss`.
   const tilesOf = useCallback((rarities: string[], types: string[]) => {
     const byLevel = new Map<number, Stack[]>()
     for (const s of stacks) byLevel.set(s.levelId, [...(byLevel.get(s.levelId) ?? []), s])
 
     const q = search.trim().toLowerCase()
     const fitsRarity = (card: CardId) => !rarities.length || rarities.includes(card.rarity)
-    // A card fits when it has all the chosen types and no others. No type can be chosen next to
-    // some: then both kinds fit. An autograph counts as a type, but alone it may be on any card.
-    const typed = types.filter((t) => t !== NO_TYPE && t !== SIGNED)
-    const fitsTypes = (of: string[], signed: boolean) => {
-      if (!types.length) return true
-      if (signed !== types.includes(SIGNED)) return false
-      if (of.length === 0 && types.includes(NO_TYPE)) return true
-      return typed.length ? of.length === typed.length && of.every((t) => typed.includes(t)) : signed
-    }
+    // A card fits when it has all the chosen types and no others. An autograph counts as a type,
+    // but alone it may be on any card.
+    const typed = types.filter((t) => t !== SIGNED)
+    const fitsTypes = (of: string[], signed: boolean) => signed === types.includes(SIGNED) &&
+      ((signed && !typed.length) || (of.length === typed.length && of.every((t) => typed.includes(t))))
     // Copies with an autograph and without one are in the same stack.
     const fits = (s: Stack) => fitsRarity(s) &&
       ((hasSigned(s) && fitsTypes(s.types, true)) || (plainOf(s.copies) > 0 && fitsTypes(s.types, false)))
-    // Which version stands for its level: the hardest one to draw, when sorted by that.
+    // Which version stands for its level: a special card, then a signed one, then the one that is
+    // the hardest to draw. Vintage ones too are compared by how often their kind is drawn now.
     const best = (level: CardLevel) => (a: Stack, b: Stack) =>
-      (sort === 'hardest' ? hardness(b, level) - hardness(a, level) : 0) ||
-      Number(b.favorite) - Number(a.favorite) ||
-      Number(!!shownCopy(b).signed) - Number(!!shownCopy(a).signed) ||
-      rarityRank(b.rarity) - rarityRank(a.rarity) ||
+      Number(b.types.includes('special')) - Number(a.types.includes('special')) ||
+      Number(hasSigned(b)) - Number(hasSigned(a)) ||
+      likelihood(settings, a, hasSpecialCard(level)) - likelihood(settings, b, hasSpecialCard(level)) ||
       typeMultiplier(settings, b.types) - typeMultiplier(settings, a.types)
 
     const out: Tile[] = []
@@ -225,7 +221,8 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       if (!named && !owned.some((s) => hasCopy(s, q))) continue
       const matching = owned
         .filter((s) => !picking || !s.favorite)
-        .filter(fits)
+        // One that is looked for by the id on it is found whatever its types are.
+        .filter((s) => (named || hasCopy(s, q)) && ((!withMissing || !named) && !types.length ? fitsRarity(s) : fits(s)))
         .filter((s) =>
           show === 'duplicates' ? s.count > 1
             : show === 'favorites' ? s.favorite
@@ -245,7 +242,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       out.push(...(group === 'levels' ? missing.slice(0, 1) : missing))
     }
     return out
-  }, [levels, stacks, missingOf, settings, search, show, group, sort, hardness, picking])
+  }, [levels, stacks, missingOf, settings, search, show, group, picking, withMissing])
 
   const tiles = useMemo(() => {
     const { order } = SORTS[sort]
@@ -260,7 +257,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   const rarityOptions = useMemo(() => RARITIES.map((r) => (
     { id: r.id, name: r.name, colours: [r.color], count: tilesOf([r.id], types).length }
   )), [tilesOf, types])
-  const typeOptions = useMemo(() => [{ id: NO_TYPE, name: txt.noType, colours: ['#3f3f46'] },
+  const typeOptions = useMemo(() => [
     ...CARD_TYPES.map((t) => ({ id: t.id, name: t.name, colours: TYPE_COLOURS[t.id] })),
     { id: SIGNED, name: txt.signed, colours: SIGNED_COLOURS },
   ].map((o) => ({ ...o, count: tilesOf(rarities, types.includes(o.id) ? types : [...types, o.id]).length })), [tilesOf, rarities, types])
@@ -311,7 +308,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           </Button>
           <div className={`${lists ? 'grid mt-3' : 'hidden'} lg:grid lg:mt-0 sm:grid-cols-2 lg:grid-cols-1 gap-4 items-start`}>
             <FilterList title={txt.rarityLabel} options={rarityOptions} chosen={rarities} onChange={setRarities} />
-            <FilterList title={txt.typeLabel} options={typeOptions} chosen={types} onChange={setTypes} />
+            <FilterList title={txt.typeLabel} hint={withMissing ? txt.plainFirst : undefined} options={typeOptions} chosen={types} onChange={setTypes} />
           </div>
         </div>
         {tiles.length === 0 ? (

@@ -74,6 +74,7 @@ export const txt = {
   sortLabel: 'Rikiuoti',
   groupLabel: 'Išdėstymas',
   nothing: 'Pagal šiuos filtrus kortų nėra.',
+  plainFirst: 'Nepasirinkus tipo rodomos kortos be tipų.',
   noCards: 'Kol kas nėra nė vienos kortos. Administratorius arba LTCL moderatorius turi priskirti lygiams retumus.',
   notOwned: 'Neturima',
   moreVersions: (n: number) => `+${plural(n, 'versija', 'versijos', 'versijų')}`,

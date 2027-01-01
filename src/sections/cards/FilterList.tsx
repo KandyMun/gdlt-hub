@@ -10,9 +10,10 @@ export interface FilterOption {
 }
 
 // A list of things to filter by, each with how many cards it has. Any number of them
-// can be chosen; none chosen means all of them.
-export default function FilterList({ title, options, chosen, onChange }: {
+// can be chosen; none chosen means all of them, unless the hint says otherwise.
+export default function FilterList({ title, hint, options, chosen, onChange }: {
   title: string
+  hint?: string // what is shown when none is chosen, if not all of them
   options: FilterOption[]
   chosen: string[]
   onChange: (chosen: string[]) => void
@@ -27,6 +28,7 @@ export default function FilterList({ title, options, chosen, onChange }: {
           <button type="button" onClick={() => onChange([])} className="text-xs text-neutral-400 hover:text-white">{txt.clear}</button>
         )}
       </div>
+      {hint && !chosen.length && <p className="px-2 mb-1.5 text-xs text-neutral-500">{hint}</p>}
       {options.map((o) => {
         const on = chosen.includes(o.id)
         return (

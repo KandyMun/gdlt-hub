@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.3.4.2] - 2027-01-01
+
+### Pakeista
+- Kolekcijos sąrašuose „Trūkstamos“ ir „Visos kortos“ nepasirinkus tipo rodomos kortos be tipų, todėl atskiro filtro „Be tipo“ nebėra.
+- Kolekcijoje kiekvienam lygiui rodoma sunkiausiai ištraukiama turima korta, o jei turi specialią, rodoma ji.
+
 ## [v0.8.3.4.1] - 2027-01-01
 
 ### Pakeista
