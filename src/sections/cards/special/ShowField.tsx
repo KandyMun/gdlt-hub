@@ -198,7 +198,7 @@ export default function ShowField({ show, track, onChange }: { show: Show | null
             <h3 className="text-neutral-200 text-sm truncate" title={clip?.name}>{wtxt.showVersions[id]}{clip && `: ${clip.name}`}</h3>
             <Upload
               label={clip ? wtxt.replace : wtxt.showFile} accept={CLIP_FILES} hint={wtxt.showFileHint[id]}
-              onFile={async (file, uid) => { const made = await uploadClip(file, uid); set(id, made.clip, Math.round(made.seconds * 10) / 10) }}
+              onFile={async (file, uid, onConvert) => { const made = await uploadClip(file, uid, onConvert); set(id, made.clip, Math.round(made.seconds * 10) / 10) }}
             >
               {clip && <Button onClick={() => set(id, null)}>{wtxt.soundRemove}</Button>}
             </Upload>

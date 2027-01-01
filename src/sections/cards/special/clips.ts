@@ -1,6 +1,6 @@
 import { trackTime } from '../../../shared/sounds/sounds'
-import { uploadCardMedia } from '../data'
 import { addressOf, fileOf, wholeOf } from './files'
+import { has, playable } from './playable'
 import { isLight, SHOW_SECONDS, type Clip, type Design, type Show, type Sound } from './design'
 
 // Videos and GIFs over the whole screen that makers give to their special cards. They are stored
@@ -10,18 +10,13 @@ export const CLIP_FILES = 'video/mp4,image/gif'
 export const CLIP_MAX = 8 * 1024 * 1024 // storage.rules let through a little more, as for other videos
 const CLIP_SIDE = 1920 // pixels of the longer side: phones struggle with more
 
-const has = (file: Uint8Array, word: string) => {
-  const [a, b, c, d] = [...word].map((l) => l.charCodeAt(0))
-  for (let i = file.indexOf(a); i >= 0; i = file.indexOf(a, i + 1)) if (file[i + 1] === b && file[i + 2] === c && file[i + 3] === d) return true
-  return false
-}
-
 interface Measured { w: number; h: number; seconds: number }
 
-// Only MP4 with H.264, which every phone and computer plays, and GIF.
-export async function uploadClip(file: File, uid: string): Promise<{ clip: Clip; seconds: number }> {
-  if (!CLIP_FILES.split(',').includes(file.type)) throw new Error('type-clip')
-  if (file.size >= CLIP_MAX) throw new Error('too-large-clip')
+// Only MP4 with H.264, which every phone and computer plays, and GIF. The server turns H.265 into it.
+export async function uploadClip(uploaded: File, uid: string, onConvert?: () => void): Promise<{ clip: Clip; seconds: number }> {
+  if (!CLIP_FILES.split(',').includes(uploaded.type)) throw new Error('type-clip')
+  if (uploaded.size >= CLIP_MAX) throw new Error('too-large-clip')
+  const { file, send } = await playable(uploaded, uid, onConvert)
   const bytes = new Uint8Array(await file.arrayBuffer())
   const gif = file.type === 'image/gif'
   const { w, h, seconds: long } = gif ? measureGif(bytes) : await measureVideo(file, bytes)
@@ -30,7 +25,7 @@ export async function uploadClip(file: File, uid: string): Promise<{ clip: Clip;
   if (long > SHOW_SECONDS + 0.5) throw new Error('long-clip')
   const seconds = Math.min(SHOW_SECONDS, long)
   const sound = !gif && has(bytes, 'soun') && await canBeHeard(file)
-  const src = await uploadCardMedia(file, uid, true)
+  const src = await send()
   return { clip: { src, name: file.name.replace(/\.\w+$/, '').slice(0, 60), gif: gif ? seconds : 0, sound, x: 50, y: 50 }, seconds }
 }
 

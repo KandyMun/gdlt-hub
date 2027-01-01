@@ -9,29 +9,31 @@ export default function Upload({ label, accept, hint, onFile, children }: {
   label: string
   accept: string
   hint: string
-  onFile: (file: File, uid: string) => Promise<void>
+  onFile: (file: File, uid: string, onConvert: () => void) => Promise<void> // `onConvert`: the server is changing the file
   children?: React.ReactNode // next to the button
 }) {
   const { user } = useAuth()
   const [busy, setBusy] = useState(false)
+  const [converts, setConverts] = useState(false)
   const [error, setError] = useState('')
   async function upload(file: File | undefined) {
     if (!file || !user || busy) return
     setBusy(true)
     setError('')
     try {
-      await onFile(file, user.uid)
+      await onFile(file, user.uid, () => setConverts(true))
     } catch (e) {
       setError(errorText(e))
     }
     setBusy(false)
+    setConverts(false)
   }
   const { dragging, dropProps } = useFileDrop(upload)
   return (
     <div {...dropProps} className={`rounded-lg border border-dashed p-3 flex flex-col gap-2 ${dragging ? 'border-violet-400 bg-violet-900/20' : 'border-neutral-700'}`}>
       <div className="flex flex-wrap gap-2">
         <label className="bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium px-3 py-1.5 rounded-lg cursor-pointer">
-          {busy ? wtxt.uploading : label}
+          {converts ? wtxt.converting : busy ? wtxt.uploading : label}
           <input type="file" accept={accept} disabled={busy} className="hidden"
             onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
         </label>

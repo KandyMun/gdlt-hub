@@ -1,6 +1,7 @@
 import { RARITIES, type CardId } from './rules'
 import { imagesOf, songOf, typeNames, type CardLevel } from './data'
 import { EFFECTS, FULL_PICTURE, ratioOf } from './effects'
+import Picture, { Moving } from './special/Picture'
 import { usePicture } from './usePicture'
 import { useDisplayNames } from '../../shared/userProfiles'
 
@@ -60,11 +61,13 @@ function Leaving({ card, copyId, level, picture }: { card: CardId; copyId: strin
 
 // What is printed on the front of a card. To change a card's design or the
 // information on it, this file and the "Contents" part of card.css are enough.
-export default function CardFace({ card, copyId, level, still, unfolding }: {
+export default function CardFace({ card, copyId, level, playing, still, paused, unfolding }: {
   card: CardId
   copyId: string | undefined
   level: CardLevel
+  playing?: boolean
   still?: boolean
+  paused?: boolean
   unfolding?: boolean // it is just becoming a full card
 }) {
   const full = card.types.some((t) => FULL_PICTURE.includes(t))
@@ -77,7 +80,11 @@ export default function CardFace({ card, copyId, level, still, unfolding }: {
     <>
       <div className={`gc-content ${full ? 'gc-full' : ''} ${full && unfolding ? 'gc-unfolding' : ''}`}>
         <div className="gc-art" style={ratioOf(ratio)}>
-          {picture && (
+          {picture && picture === level.animation ? (
+            <Moving playing={playing} still={still || paused}>
+              {(running) => <Picture src={picture} running={running} {...events} style={ready ? undefined : { visibility: 'hidden' }} />}
+            </Moving>
+          ) : picture && (
             <img
               src={picture}
               alt=""

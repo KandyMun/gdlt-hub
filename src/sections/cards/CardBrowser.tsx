@@ -1,13 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
-import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef } from './rules'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef, type PoolCard } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
-import { asShown, hasCopy, hasSigned, isVintage, partingOrder, poolOf, setFavorite, shownCopy, type CardLevel, type Stack } from './data'
+import { asShown, hasCopy, hasSigned, isVintage, partingOrder, plainOf, poolOf, setFavorite, shownCopy, typeSets, type CardLevel, type Stack } from './data'
 import { errorText, txt } from './text'
 import { Button, Select, Stepper, inputCls, panelCls } from './ui'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 import FilterList from './FilterList'
 import SellPicked from './SellPicked'
+import SignedWindow from './SignedWindow'
 import { SignedTag } from './Marks'
 import TypeDots from './TypeDots'
 import { SIGNED_COLOURS, TYPE_COLOURS } from './effects'
@@ -20,7 +21,10 @@ interface Tile {
   card: CardId
   stack: Stack | null // null: not owned
   others: number // further owned versions of the level
+  autograph?: string // of a signed card that isn't owned: the id of its autograph
 }
+
+const PAGE = 30 // tiles shown at first; scrolling down adds as many again
 
 const NO_TYPE = 'none' // the filter for cards without any type
 const SIGNED = 'signed' // …and for the ones with an autograph, which stands among the types
@@ -31,28 +35,67 @@ const SHOW: Record<string, string> = {
   all: txt.showAll, owned: txt.showOwned, missing: txt.showMissing,
   duplicates: txt.showDuplicates, favorites: txt.showFavorites, vintage: txt.vintageOnly, signed: txt.showSigned,
 }
-// Each order compares two tiles; cards the player doesn't have go last in the
-// ones that only make sense for owned cards.
-const byPlacement = (a: Tile, b: Tile) =>
-  (a.level.placement ?? Infinity) - (b.level.placement ?? Infinity) || a.level.name.localeCompare(b.level.name)
-const valued = ({ card, stack }: Tile) => (stack ? asShown(stack) : card)
-const SORTS: Record<string, { label: string; compare: (a: Tile, b: Tile, s: CardSettings, hardness: (card: CardId) => number) => number }> = {
-  placement: { label: txt.sortPlacement, compare: byPlacement },
-  newest: { label: txt.sortNewest, compare: (a, b) => (b.stack?.lastAt ?? 0) - (a.stack?.lastAt ?? 0) },
-  oldest: { label: txt.sortOldest, compare: (a, b) => (a.stack?.firstAt ?? Infinity) - (b.stack?.firstAt ?? Infinity) },
-  rarity: { label: txt.sortRarity, compare: (a, b) => rarityRank(b.card.rarity) - rarityRank(a.card.rarity) },
-  type: {
-    label: txt.sortType,
-    compare: (a, b, s) => (b.stack ? typeMultiplier(s, b.card.types) : 0) - (a.stack ? typeMultiplier(s, a.card.types) : 0),
-  },
-  hardest: { label: txt.sortHardest, compare: (a, b, _, hardness) => hardness(b.card) - hardness(a.card) },
-  points: { label: txt.sortPoints, compare: (a, b, s) => cardPoints(s, valued(b)) - cardPoints(s, valued(a)) },
-  sell: { label: txt.sortSell, compare: (a, b, s) => sellValue(s, valued(b)) - sellValue(s, valued(a)) },
-  duplicates: { label: txt.sortDuplicates, compare: (a, b) => (b.stack?.count ?? 0) - (a.stack?.count ?? 0) },
+// Each order gives a tile a number, and the lowest go first; equal ones go by their place in the
+// LTCL. Cards the player doesn't have go last in the ones that only make sense for owned cards.
+const byPlacement = (a: Tile, b: Tile) => (a.level === b.level ? 0
+  : (a.level.placement ?? Infinity) - (b.level.placement ?? Infinity) || a.level.name.localeCompare(b.level.name))
+const valued = ({ card, stack, autograph }: Tile) => (stack ? asShown(stack) : { ...card, signed: autograph ? { id: autograph, n: 0 } : undefined })
+const SORTS: Record<string, { label: string; order: (t: Tile, s: CardSettings, hardness: (card: CardId, level: CardLevel) => number) => number }> = {
+  placement: { label: txt.sortPlacement, order: () => 0 },
+  newest: { label: txt.sortNewest, order: (t) => -(t.stack?.lastAt ?? 0) },
+  oldest: { label: txt.sortOldest, order: (t) => t.stack?.firstAt ?? Infinity },
+  rarity: { label: txt.sortRarity, order: (t) => -rarityRank(t.card.rarity) },
+  type: { label: txt.sortType, order: (t, s) => { const times = typeMultiplier(s, t.card.types); return t.stack ? -times : 1 / times } },
+  hardest: { label: txt.sortHardest, order: (t, _, hardness) => -hardness(t.card, t.level) },
+  points: { label: txt.sortPoints, order: (t, s) => -cardPoints(s, valued(t)) },
+  sell: { label: txt.sortSell, order: (t, s) => -sellValue(s, valued(t)) },
+  duplicates: { label: txt.sortDuplicates, order: (t) => -(t.stack?.count ?? 0) },
 }
+
+// What also shows cards that aren't owned.
+const canMiss = (show: string) => show === 'all' || show === 'missing'
 
 // What can't be shown while cards are picked for selling.
 const NOT_FOR_SALE = ['all', 'missing', 'favorites']
+
+// How hard a card is to draw: one in how many. 0 for cards that packs no longer hold, so they
+// go last. It is the same for all levels of a rarity, so it is worked out once for them.
+function hardnessIn(pool: PoolCard[], settings: CardSettings) {
+  const known = new Map<string, number>()
+  return (card: CardId, level: CardLevel) => {
+    if (!level.onList || level.rarity !== card.rarity) return 0
+    const kind = `${card.rarity} ${hasSpecialCard(level)} ${card.types.join()}`
+    let found = known.get(kind)
+    if (found === undefined) {
+      const chance = exactChance(pool, settings, card)
+      known.set(kind, found = chance && 1 / chance)
+    }
+    return found
+  }
+}
+
+// Every card that could be owned but isn't, of each level: those with the fewest types first, then
+// the signed ones.
+function notOwned(levels: Map<number, CardLevel>, stacks: Stack[]) {
+  const keys = new Set(stacks.map((s) => s.key))
+  const marks = new Set(stacks.flatMap((s) => s.copies.flatMap((c) => c.signed?.id ?? [])))
+  const found = new Map<CardLevel, Tile[]>()
+  for (const level of levels.values()) {
+    const { levelId, rarity } = level
+    if (!level.onList || !rarity) continue
+    const tiles = typeSets(level).flatMap((types): Tile[] => {
+      const card = { levelId, rarity, types }
+      const key = cardKey(card)
+      return keys.has(key) ? [] : [{ key, level, card, stack: null, others: 0 }]
+    })
+    for (const [id, a] of Object.entries(level.autographs)) {
+      if (marks.has(id) || !(a.open || a.given) || (a.type === 'special' && !hasSpecialCard(level))) continue
+      tiles.push({ key: `${levelId}_${id}`, level, card: { levelId, rarity, types: [a.type] }, stack: null, others: 0, autograph: id })
+    }
+    found.set(level, tiles)
+  }
+  return found
+}
 
 // The star in the corner of a card. The owner marks favorites with it; others only see it
 // on the marked ones.
@@ -111,20 +154,22 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
 }) {
   const [search, setSearch] = useState('')
   // Starts with the owned cards; an empty collection shows what there is to collect.
-  const [showChosen, setShow] = useState(stacks.length ? 'owned' : 'all')
+  const [showPicked, setShow] = useState('')
+  const showChosen = showPicked || (stacks.length ? 'owned' : 'all')
   const [rarities, setRarities] = useState<string[]>([])
   const [types, setTypes] = useState<string[]>([])
   const [lists, setLists] = useState(false) // on small screens the lists open with a button
   const [sort, setSort] = useState('placement')
-  const [groupChosen, setGroup] = useState('levels')
+  const [groupPicked, setGroup] = useState('')
   const [error, setError] = useState('')
-  const [open, setOpen] = useState<{ levelId: number; card: CardId } | null>(null)
+  const [open, setOpen] = useState<{ levelId: number; card: CardId; autograph?: string } | null>(null)
 
   // While picking, every owned version stands on its own and nothing else is shown. Favorites
   // can't be sold, so they are left out.
   const picking = pickedBefore !== null
   const show = picking && NOT_FOR_SALE.includes(showChosen) ? 'owned' : showChosen
-  const group = picking ? 'versions' : groupChosen
+  // Who asks for cards they don't have wants to see every version, unless they choose otherwise.
+  const group = picking ? 'versions' : groupPicked || (canMiss(showPicked) ? 'versions' : 'levels')
   // Copies that are gone since (sold or traded away) or became favorites are no longer picked.
   const picked = useMemo(() => {
     const ids = new Set(stacks.filter((s) => !s.favorite).flatMap((s) => s.copies.map((c) => c.id)))
@@ -141,16 +186,10 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   }
 
   const pool = useMemo(() => poolOf(levels), [levels])
-  // How hard a card is to draw: one in how many. 0 for cards that packs no longer hold, so
-  // they go last. Worked out ahead for the owned ones, which are compared many times.
-  const hardness = useMemo(() => {
-    const oneInOf = (card: CardId) => {
-      const chance = exactChance(pool, settings, card)
-      return chance && 1 / chance
-    }
-    const owned = new Map(stacks.map((s) => [s.key, oneInOf(s)]))
-    return (card: CardId) => owned.get(cardKey(card)) ?? oneInOf(card)
-  }, [pool, settings, stacks])
+  const hardness = useMemo(() => hardnessIn(pool, settings), [pool, settings])
+
+  const withMissing = canMiss(show)
+  const missingOf = useMemo(() => (withMissing ? notOwned(levels, stacks) : new Map<CardLevel, Tile[]>()), [withMissing, levels, stacks])
 
   // The tiles of one choice of rarities and types; no choice means any.
   const tilesOf = useCallback((rarities: string[], types: string[]) => {
@@ -159,12 +198,21 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
 
     const q = search.trim().toLowerCase()
     const fitsRarity = (card: CardId) => !rarities.length || rarities.includes(card.rarity)
-    const fits = (card: CardId) =>
-      fitsRarity(card) &&
-      (!types.length || (card.types.length ? card.types.some((t) => types.includes(t)) : types.includes(NO_TYPE)))
+    // A card fits when it has all the chosen types and no others. No type can be chosen next to
+    // some: then both kinds fit. An autograph counts as a type, but alone it may be on any card.
+    const typed = types.filter((t) => t !== NO_TYPE && t !== SIGNED)
+    const fitsTypes = (of: string[], signed: boolean) => {
+      if (!types.length) return true
+      if (signed !== types.includes(SIGNED)) return false
+      if (of.length === 0 && types.includes(NO_TYPE)) return true
+      return typed.length ? of.length === typed.length && of.every((t) => typed.includes(t)) : signed
+    }
+    // Copies with an autograph and without one are in the same stack.
+    const fits = (s: Stack) => fitsRarity(s) &&
+      ((hasSigned(s) && fitsTypes(s.types, true)) || (plainOf(s.copies) > 0 && fitsTypes(s.types, false)))
     // Which version stands for its level: the hardest one to draw, when sorted by that.
-    const best = (a: Stack, b: Stack) =>
-      (sort === 'hardest' ? hardness(b) - hardness(a) : 0) ||
+    const best = (level: CardLevel) => (a: Stack, b: Stack) =>
+      (sort === 'hardest' ? hardness(b, level) - hardness(a, level) : 0) ||
       Number(b.favorite) - Number(a.favorite) ||
       Number(!!shownCopy(b).signed) - Number(!!shownCopy(a).signed) ||
       rarityRank(b.rarity) - rarityRank(a.rarity) ||
@@ -173,53 +221,66 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
     const out: Tile[] = []
     for (const level of levels.values()) {
       const owned = byLevel.get(level.levelId) ?? []
-      if (q && !levelMatches(level, q) && !owned.some((s) => hasCopy(s, q))) continue
+      const named = !q || levelMatches(level, q)
+      if (!named && !owned.some((s) => hasCopy(s, q))) continue
       const matching = owned
         .filter((s) => !picking || !s.favorite)
-        .filter((s) => fits(s) || (fitsRarity(s) && types.includes(SIGNED) && hasSigned(s)))
+        .filter(fits)
         .filter((s) =>
           show === 'duplicates' ? s.count > 1
             : show === 'favorites' ? s.favorite
               : show === 'vintage' ? isVintage(s, level)
                 : show === 'signed' ? hasSigned(s)
                   : true)
-        .sort(best)
+        .sort(best(level))
       if (matching.length && show !== 'missing') {
         const shown = group === 'levels' ? matching.slice(0, 1) : matching
         for (const s of shown) {
           out.push({ key: s.key, level, card: s, stack: s, others: group === 'levels' ? owned.length - 1 : 0 })
         }
       }
-      // A level counts as collected with any version, so it is only missing
-      // when no card of it is owned at all.
-      const canMiss = show === 'all' || show === 'missing'
-      if (canMiss && owned.length === 0 && level.onList && level.rarity) {
-        // Shown as the first chosen type that the level can have.
-        const type = !types.length || types.includes(NO_TYPE) ? undefined
-          : CARD_TYPES.find((t) => types.includes(t.id) && (!t.needsAnimation || hasSpecialCard(level)))
-        const card = { levelId: level.levelId, rarity: level.rarity, types: type ? [type.id] : [] }
-        if (fits(card)) out.push({ key: `${level.levelId}`, level, card, stack: null, others: 0 })
-      }
+      // A level that stands for itself is missing only when no fitting card of it is owned.
+      if (!named || (group === 'levels' && matching.length)) continue
+      const missing = (missingOf.get(level) ?? []).filter((t) => fitsRarity(t.card) && fitsTypes(t.card.types, !!t.autograph))
+      out.push(...(group === 'levels' ? missing.slice(0, 1) : missing))
     }
     return out
-  }, [levels, stacks, settings, search, show, group, sort, hardness, picking])
+  }, [levels, stacks, missingOf, settings, search, show, group, sort, hardness, picking])
 
   const tiles = useMemo(() => {
-    const { compare } = SORTS[sort]
-    return tilesOf(rarities, types).sort((a, b) => compare(a, b, settings, hardness) || byPlacement(a, b))
+    const { order } = SORTS[sort]
+    return tilesOf(rarities, types)
+      .map((tile): [number, Tile] => [order(tile, settings, hardness), tile])
+      .sort(([m, a], [n, b]) => m - n || byPlacement(a, b))
+      .map(([, tile]) => tile)
   }, [tilesOf, rarities, types, sort, settings, hardness])
 
-  // Next to each filter: how many cards choosing only it would show, the other list as it is.
+  // Next to each filter: how many cards choosing it would show, the other list as it is. Only one
+  // rarity at a time is counted, but a type together with the chosen ones.
   const rarityOptions = useMemo(() => RARITIES.map((r) => (
     { id: r.id, name: r.name, colours: [r.color], count: tilesOf([r.id], types).length }
   )), [tilesOf, types])
   const typeOptions = useMemo(() => [{ id: NO_TYPE, name: txt.noType, colours: ['#3f3f46'] },
     ...CARD_TYPES.map((t) => ({ id: t.id, name: t.name, colours: TYPE_COLOURS[t.id] })),
     { id: SIGNED, name: txt.signed, colours: SIGNED_COLOURS },
-  ].map((o) => ({ ...o, count: tilesOf(rarities, [o.id]).length })), [tilesOf, rarities])
+  ].map((o) => ({ ...o, count: tilesOf(rarities, types.includes(o.id) ? types : [...types, o.id]).length })), [tilesOf, rarities, types])
+
+  // Every version of every level is thousands of cards: only as many as are scrolled to are on the page.
+  const view = JSON.stringify([search, show, group, sort, rarities, types, picking])
+  const [shown, setShown] = useState({ view, n: PAGE })
+  const limit = shown.view === view ? shown.n : PAGE
+  const more = tiles.length > limit
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!more || !end.current) return
+    const sight = new IntersectionObserver(([e]) => { if (e.isIntersecting) setShown({ view, n: limit + PAGE }) }, { rootMargin: '800px' })
+    sight.observe(end.current)
+    return () => sight.disconnect()
+  }, [more, limit, view])
 
   const nothingYet = ![...levels.values()].some((l) => l.rarity)
   const opened = open && levels.get(open.levelId)
+  const autograph = open?.autograph && opened ? opened.autographs[open.autograph] : undefined
 
   return (
     <>
@@ -257,7 +318,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           <p className="text-neutral-500 text-center py-16 grow">{nothingYet ? txt.noCards : txt.nothing}</p>
         ) : (
           <div className="grow min-w-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
-            {tiles.map((tile) => picking && tile.stack ? (
+            {tiles.slice(0, limit).map((tile) => picking && tile.stack ? (
               <PickTile
                 key={tile.key} stack={tile.stack} level={tile.level} n={picked.filter((p) => p.key === tile.key).length}
                 onToggle={(s, n) => (n ? onPick(picked.filter((p) => p.key !== s.key)) : pickOne(s))}
@@ -267,10 +328,10 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
               <div key={tile.key} className="group relative">
                 <button
                   type="button"
-                  onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card })}
+                  onClick={() => setOpen({ levelId: tile.level.levelId, card: tile.card, autograph: tile.autograph })}
                   className="w-full flex flex-col gap-2 text-left rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                 >
-                  <CardView card={tile.card} copyId={tile.stack ? shownCopy(tile.stack).id : undefined} signed={tile.stack ? shownCopy(tile.stack).signed : undefined} level={tile.level} missing={!tile.stack} />
+                  <CardView card={tile.card} copyId={tile.stack ? shownCopy(tile.stack).id : undefined} signed={tile.stack ? shownCopy(tile.stack).signed : undefined} level={tile.level} missing={!tile.stack} mark={tile.autograph ? tile.level.autographs[tile.autograph].mark : undefined} />
                   <span className="flex items-center gap-2 px-1 text-xs text-neutral-400 h-4 w-full">
                     {tile.stack ? (
                       <>
@@ -279,12 +340,19 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
                         <SignedTag signed={shownCopy(tile.stack).signed} level={tile.level} />
                         {tile.others > 0 && <span className="ml-auto truncate">{txt.moreVersions(tile.others)}</span>}
                       </>
-                    ) : txt.notOwned}
+                    ) : (
+                      <>
+                        {txt.notOwned}
+                        <TypeDots types={tile.card.types} />
+                        {tile.autograph && <span className="text-amber-300 font-semibold truncate">{txt.signed}</span>}
+                      </>
+                    )}
                   </span>
                 </button>
                 {tile.stack && <FavoriteStar stack={tile.stack} ownerUid={ownerUid} onError={setError} />}
               </div>
             ))}
+            {more && <div ref={end} className="col-span-full h-px" />}
           </div>
         )}
       </div>
@@ -292,7 +360,9 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       {picking && (
         <SellPicked picked={picked} stacks={stacks} levels={levels} settings={settings} onDone={() => onPick(null)} />
       )}
-      {open && opened && (
+      {open && opened && autograph ? (
+        <SignedWindow id={open.autograph!} level={opened} autograph={autograph} left={autograph.run - autograph.given} onClose={() => setOpen(null)} />
+      ) : open && opened && (
         <CardDialog
           key={open.levelId}
           level={opened}

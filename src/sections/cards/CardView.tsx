@@ -42,6 +42,7 @@ export default function CardView({
       className={`gc ${className}`}
       data-missing={missing ? '' : undefined}
       data-still={still ? '' : undefined}
+      data-playing={playing ? '' : undefined}
       style={{ '--rarity': rarity?.color, '--shift': `${shinyShift(level.levelId)}deg` } as React.CSSProperties}
       {...(still ? {} : handlers)}
       role="img"
@@ -59,7 +60,7 @@ export default function CardView({
           <div className="gc-face">
             {card.types.includes('special') && (design || level.special)
               ? <SpecialFace card={card} copyId={copyId} level={level} design={design} playing={playing} still={still || paused} />
-              : <CardFace card={card} copyId={copyId} level={level} still={still} unfolding={unfolding} />}
+              : <CardFace card={card} copyId={copyId} level={level} playing={playing} still={still} paused={paused} unfolding={unfolding} />}
             {mark && <Marks marks={[mark]} playing={playing} still={still || paused} />}
             {vintage && <div className="gc-vintage">{txt.vintage}</div>}
           </div>

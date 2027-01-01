@@ -28,7 +28,7 @@ const PROJECT = process.env.GCLOUD_PROJECT ?? ''
 const UPLOADED = new RegExp(
   `^https://firebasestorage\\.googleapis\\.com/v0/b/${PROJECT}\\.(firebasestorage\\.app|appspot\\.com)/o/card-media%2F[^/?#\\s]+\\?[\\w=&-]+$`,
 )
-const isUploaded = (address: string) => UPLOADED.test(address)
+export const isUploaded = (address: string) => UPLOADED.test(address)
   || (process.env.FUNCTIONS_EMULATOR === 'true' && /^http:\/\/127\.0\.0\.1:9199\/v0\/b\/[^/]+\/o\/card-media%2F\S+$/.test(address))
 
 const KINDS = ['design', 'pictures', 'autograph'] // of works, by the field each one is saved in

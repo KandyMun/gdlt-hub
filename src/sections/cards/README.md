@@ -40,6 +40,8 @@ The browser only asks and shows the result.
 | change the signs of type combinations in a card's window | `Combinations.tsx`; their colours: `signOf` in `effects.tsx` |
 | change the coloured dots of the types | `TypeDots.tsx`, `TYPE_COLOURS` in `effects.tsx` |
 | change the exact chance of a card | `exactChance` in `functions/src/cards/rules.ts` |
+| change which cards that aren't owned a collection shows | `notOwned` in `CardBrowser.tsx`; the sets of types: `typeSets` in `data.ts` |
+| change when the pictures and videos on a card move | `special/moving.ts`; animated pictures (GIF): `special/Picture.tsx` |
 | change the filters of a collection | `CardBrowser.tsx`; the lists of rarities and types: `FilterList.tsx` |
 | change the page with the rarest cards and the search for owners | `RarestPage.tsx`; how many are listed and how often it is worked out: `functions/src/cards/rarest.ts` |
 | change the trade button on a profile | `OfferTrade.tsx`, placed in `profile/ProfilePage.tsx` |
@@ -169,7 +171,8 @@ plays it, and the usual show when there is none or it doesn't start in time. Bef
 a minute for the files of the video and the card. While there is a show, nothing under it moves (`special/onstage.ts`):
 devices can't play many videos at once. The files go
 straight from the storage to the browser, only the version that fits, and only when somebody
-draws the card. Of videos only H.264 MP4 is taken, because it plays everywhere. How long a GIF is
+draws the card. Of videos only H.264 MP4 is taken, because it plays everywhere. An H.265 one is turned into it by the
+server when it is uploaded, on a card too (`special/playable.ts`, `convertCardVideo` in `functions/src/cards/lighten.ts`). How long a GIF is
 is measured when it is uploaded and kept in the design (`gif`), because browsers don't tell.
 The maker chooses between the video's own sound (`heard`) and the card's track. The video element
 is always silent: its sound is played from the same file as any other track, because phones let a

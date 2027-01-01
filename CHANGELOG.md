@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.8.3.4.1] - 2027-01-01
+
+### Pakeista
+- „Dirbtuvėse“ galima kelti ir H.265 video: jis automatiškai pakeičiamas į H.264, kurį rodo visi telefonai ir kompiuteriai. Tai galioja video ant kortos, autografams ir viso ekrano animacijai.
+- Kolekcijoje pasirinkus „Trūkstamos“ arba „Visos kortos“ rodomos visos neturimos kortų versijos pagal pasirinktus filtrus, taip pat ir kortos su autografu.
+- Kolekcijos tipo filtras rodo tik kortas, kurios turi būtent pasirinktus tipus ir jokių kitų.
+
 ## [v0.8.3.4] - 2027-01-01
 
 ### Pridėta

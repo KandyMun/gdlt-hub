@@ -7,7 +7,7 @@ import { levelThumbnailUrl } from '../../shared/aredl'
 import { play } from '../../shared/sounds/sounds'
 import { useLtclLevels, type LtclLevel } from '../ltcl/ltclLevels'
 import {
-  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, hasSpecialCard, isRarity, parseCardKey, readSettings,
+  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, cleanTypes, hasSpecialCard, isRarity, parseCardKey, readSettings,
   type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard, type Signed,
 } from './rules'
 import { readSignNames, type Autograph, type SignNames } from './special/design'
@@ -96,6 +96,17 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
     description: def?.description ?? null,
   }
 }
+
+// Every set of types a card can have, from none to all of them. An exclusive type is only
+// ever alone.
+function combinations(hasAnimation: boolean): string[][] {
+  const usable = CARD_TYPES.filter((t) => !t.needsAnimation || hasAnimation)
+  const sets = usable.filter((t) => !t.exclusive)
+    .reduce<string[][]>((all, t) => [...all, ...all.map((set) => [...set, t.id])], [[]])
+  return [...sets, ...usable.filter((t) => t.exclusive).map((t) => [t.id])].sort((a, b) => a.length - b.length).map(cleanTypes)
+}
+const SETS = [combinations(false), combinations(true)]
+export const typeSets = (level: CardLevel) => SETS[Number(hasSpecialCard(level))]
 
 // Autographs that are still in packs, those with the fewest left first. One whose cards are all
 // given out is among them a little longer, at the end.
@@ -395,8 +406,8 @@ export const tradeNumber = (t: Trade) => `#${t.id.slice(-6).toUpperCase()}`
 
 // ─── Actions, all decided by the server ──────────────────────────────────────
 
-export function action<In, Out>(name: string) {
-  const call = httpsCallable<In, Out>(cardFunctions, name)
+export function action<In, Out>(name: string, seconds = 70) { // how long an answer may take
+  const call = httpsCallable<In, Out>(cardFunctions, name, { timeout: seconds * 1000 })
   return async (data: In) => (await call(data)).data
 }
 

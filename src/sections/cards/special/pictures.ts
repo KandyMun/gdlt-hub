@@ -1,5 +1,6 @@
 import { uploadCardMedia, type CardLevel } from '../data'
 import { CARD_H, CARD_W, type Pictures } from './design'
+import { playable } from './playable'
 
 // Pictures for the ordinary cards of a level. The sizes are twice those of the design, so that
 // they stay sharp up close. If the layout of the cards changes (.gc-art in card.css), so do they.
@@ -48,12 +49,19 @@ export async function uploadPicture(file: File, uid: string, version: Version): 
 // A picture, GIF or video that is put on a card as it is. Cards are shown many at once and on phones,
 // so it can't be larger than a card, and its file has to be smaller than the storage would take.
 const ON_CARD_MAX = 4 * 1024 * 1024
-export async function uploadOnCard(file: File, uid: string): Promise<string> {
-  if (file.size > ON_CARD_MAX) throw new Error('too-large-on-card')
+export async function uploadOnCard(file: File, uid: string, onConvert?: () => void): Promise<string> {
+  return (await onCard(file, uid, onConvert)).send()
+}
+
+// The file as every browser can play it, once it is known that it may be put on a card.
+async function onCard(uploaded: File, uid: string, onConvert?: () => void) {
+  if (uploaded.size > ON_CARD_MAX) throw new Error('too-large-on-card')
+  const made = await playable(uploaded, uid, onConvert)
+  const { file } = made
   const [w, h] = await (file.type.startsWith('video/') ? sizeOfVideo(file) : sizeOfPicture(file)).catch(() => [0, 0])
   if (!w || !h) throw new Error('type-video')
   if (w > CARD_W || h > CARD_H) throw new Error('big-on-card')
-  return uploadCardMedia(file, uid, true)
+  return made
 }
 
 async function sizeOfPicture(file: File): Promise<[number, number]> {
@@ -168,11 +176,11 @@ async function lookAtVideo(file: File): Promise<Omit<NewMark, 'src' | 'video'>> 
 
 // Uploads a picture, animation or video that is put on top of a card. What is empty around one
 // that doesn't move is cut off, so that it is dragged by what is seen.
-export async function uploadMark(file: File, uid: string): Promise<NewMark> {
+export async function uploadMark(file: File, uid: string, onConvert?: () => void): Promise<NewMark> {
   if (!MARK_FILES.split(',').includes(file.type)) throw new Error('type-mark')
   if (file.type.startsWith('video/')) {
-    const look = await lookAtVideo(file)
-    return { ...look, video: true, src: await uploadOnCard(file, uid) }
+    const made = await onCard(file, uid, onConvert)
+    return { ...await lookAtVideo(made.file), video: true, src: await made.send() }
   }
   const picture = await createImageBitmap(file).catch(() => { throw new Error('type-mark') })
   if (await isAnimated(file)) {

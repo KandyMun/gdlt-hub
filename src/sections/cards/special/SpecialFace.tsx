@@ -9,6 +9,7 @@ import type { ShaderPicture } from './shader'
 import EffectLayer from './EffectLayer'
 import ShaderLayer from './ShaderLayer'
 import { calm, usePointerOver } from './moving'
+import Picture from './Picture'
 import Video from './Video'
 import { STAR } from './stage'
 import { fill, useNamed } from './words'
@@ -78,7 +79,7 @@ function Contents({ layer, design, level, stars, copyId, seed, rarity, running }
       if (layer.src === LEVEL_PICTURE) return <LevelPicture level={level} className="sp-fill" style={style} />
       return layer.video
         ? <Video src={layer.src} running={running} still={design.still} style={style} poster={design.posters?.[layer.src]} instead={layer.w * layer.h > (CARD_W * CARD_H) / 2 && <LevelPicture level={level} className="sp-fill" style={style} />} />
-        : <img src={layer.src} alt="" draggable={false} className="sp-fill" style={style} />
+        : <Picture src={layer.src} running={running} className="sp-fill" style={style} />
     }
     case 'text': return <Words layer={layer} text={fill(layer.text, level, copyId)} />
     case 'shape':

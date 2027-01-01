@@ -49,6 +49,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
   const [arranging, setArranging] = useState(true)
   const [picked, setPicked] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [converts, setConverts] = useState(false)
   const [opaque, setOpaque] = useState('') // address of an uploaded picture that has a background
   const { dirty, busy: saving, error, setError, save } = useTogether({
     saved, theirs: saved.autograph, now: draft, read: readOwnAutograph, merge: mergeAutograph, rebase: setDraft,
@@ -75,7 +76,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
     setUploading(true)
     setError('')
     try {
-      const done = await uploadMark(file, user.uid)
+      const done = await uploadMark(file, user.uid, () => setConverts(true))
       setOpaque(done.opaque ? done.src : '')
       setDraft((d) => ({ ...d, mark: put(done, d.mark) }))
       setPicked(true)
@@ -83,6 +84,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
       setError(errorText(e))
     }
     setUploading(false)
+    setConverts(false)
   }
   const { dragging, dropProps } = useFileDrop(upload)
 
@@ -127,7 +129,7 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
             <h2 className={heading}>{wtxt.autographFile}</h2>
             <div {...dropProps} className={`rounded-lg border border-dashed p-3 flex flex-col gap-2 ${dragging ? 'border-violet-400 bg-violet-900/20' : 'border-neutral-700'}`}>
               <label className="self-start bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium px-3 py-1.5 rounded-lg cursor-pointer">
-                {uploading ? wtxt.uploading : mark ? wtxt.replace : wtxt.file}
+                {converts ? wtxt.converting : uploading ? wtxt.uploading : mark ? wtxt.replace : wtxt.file}
                 <input type="file" accept={MARK_FILES} disabled={uploading} className="hidden"
                   onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
               </label>

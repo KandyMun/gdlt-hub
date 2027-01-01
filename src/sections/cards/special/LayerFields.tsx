@@ -107,7 +107,7 @@ function Picture({ layer, onChange }: { layer: LayerOf<'picture'>; onChange: (se
   return (
     <Upload
       label={wtxt.file} accept="image/*,video/mp4,video/webm" hint={wtxt.fileHint}
-      onFile={async (file, uid) => onChange({ src: await uploadOnCard(file, uid), video: file.type.startsWith('video/') })}
+      onFile={async (file, uid, onConvert) => onChange({ src: await uploadOnCard(file, uid, onConvert), video: file.type.startsWith('video/') })}
     >
       {layer.src !== LEVEL_PICTURE && (
         <Button className="px-3 py-1.5" onClick={() => onChange({ src: LEVEL_PICTURE, video: false })}>{wtxt.levelPicture}</Button>

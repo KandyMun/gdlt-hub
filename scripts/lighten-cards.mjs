@@ -50,5 +50,5 @@ for (const d of docs) {
   left++
   if (run) await d.ref.update({ lightenAt: Date.now() }) // the server begins when the document changes
 }
-if (left) console.log(run ? 'Serveris pradėjo. Po kelių minučių paleisk be --run ir pasitikrink. Jei niekas nepasikeitė: firebase functions:log --only lightenSpecial' : 'Kad suspaustų: node scripts/lighten-cards.mjs --run')
+if (left) console.log(run ? 'Serveris pradėjo. Po kelių minučių paleisk be --run ir pasitikrink. Jei niekas nepasikeitė: firebase functions:log --only lightenSpecial --project freepost-409dc' : 'Kad suspaustų: node scripts/lighten-cards.mjs --run')
 process.exit(0)

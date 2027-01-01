@@ -1,16 +1,7 @@
-import { CARD_TYPES, RARITIES, cardKey, cleanTypes, hasSpecialCard, type CardId } from './rules'
-import { typeNames, type CardLevel, type Stack } from './data'
+import { CARD_TYPES, RARITIES, cardKey, type CardId } from './rules'
+import { typeNames, typeSets, type CardLevel, type Stack } from './data'
 import { signOf } from './effects'
 import { txt } from './text'
-
-// Every set of types a card can have, from none to all of them. An exclusive type is only
-// ever alone.
-function combinations(hasAnimation: boolean): string[][] {
-  const usable = CARD_TYPES.filter((t) => !t.needsAnimation || hasAnimation)
-  const sets = usable.filter((t) => !t.exclusive)
-    .reduce<string[][]>((all, t) => [...all, ...all.map((set) => [...set, t.id])], [[]])
-  return [...sets, ...usable.filter((t) => t.exclusive).map((t) => [t.id])].sort((a, b) => a.length - b.length)
-}
 
 // A sign for each combination of types of one level: coloured for the owned ones, an empty
 // ring for the others. Any of them can be chosen to see the card.
@@ -22,7 +13,7 @@ export default function Combinations({ level, rarity, stacks, chosen, onChoose }
   onChoose: (card: CardId) => void
 }) {
   const owned = new Set(stacks.map((s) => s.key))
-  const cards = combinations(hasSpecialCard(level)).map((types): CardId => ({ levelId: level.levelId, rarity, types: cleanTypes(types) }))
+  const cards = typeSets(level).map((types): CardId => ({ levelId: level.levelId, rarity, types }))
   const listed = new Set(cards.map(cardKey))
   // Owned cards with an earlier rarity of the level, or a type it can no longer have.
   const older = stacks.filter((s) => !listed.has(s.key)).map((s): CardId => ({ levelId: s.levelId, rarity: s.rarity, types: s.types }))

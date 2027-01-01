@@ -68,7 +68,7 @@
   overflow: hidden;
   background: linear-gradient(135deg, #2b2836, color-mix(in srgb, var(--rarity) 45%, #17161c));
 }
-.gc-art img {
+.gc-art :is(img, canvas) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -199,7 +199,7 @@
 .gc-marks > div {
   position: absolute;
 }
-.gc-marks > div > div, .gc-marks img, .gc-marks video {
+.gc-marks :is(img, video, canvas) {
   display: block;
   width: 100%;
   height: 100%;
@@ -444,6 +444,9 @@
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   animation: gc-spin 5s linear infinite;
 }
+.gc:not([data-playing], :hover) .fx-special {
+  animation-play-state: paused;
+}
 @property --gc-spin {
   syntax: '<angle>';
   inherits: false;
@@ -456,8 +459,11 @@
 /* ── States ── */
 
 /* A card the player doesn't have: the print is dark, the rarity still shows. */
-.gc[data-missing] :is(.gc-content, .gc-place, .fx) {
+.gc[data-missing] :is(.gc-content, .gc-place, .gc-marks, .fx) {
   filter: grayscale(1) brightness(0.45);
+}
+.gc[data-missing] .gc-face:has(.fx-negative) {
+  filter: invert(1) brightness(0.45); /* what is dark would come out bright */
 }
 .gc[data-missing] .gc-face::after,
 .gc[data-missing] .gc-stars {

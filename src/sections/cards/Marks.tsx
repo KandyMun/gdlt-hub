@@ -1,8 +1,7 @@
-import { useRef } from 'react'
 import type { CardLevel } from './data'
 import type { Signed } from './rules'
 import type { Mark } from './special/design'
-import { calm, usePointerOver } from './special/moving'
+import Picture, { Moving } from './special/Picture'
 import Video from './special/Video'
 import { txt } from './text'
 
@@ -12,26 +11,17 @@ const u = (n: number) => `calc(${n} * var(--u))`
 // anything else that is put on a card by hand. CardView draws them; the card cuts off what is
 // over its edge. They are placed with special/Arrange.tsx.
 //
-// Videos move while the pointer is on the card, or always when it is `playing`; animated
-// pictures (GIF and similar) always do.
+// Videos and animated pictures move while the pointer is on the card, or always when it is `playing`.
 export default function Marks({ marks, playing, still }: { marks: Mark[]; playing?: boolean; still?: boolean }) {
   return (
     <div className="gc-marks">
       {marks.map((m, i) => (
         <div key={i} style={{ left: u(m.x), top: u(m.y), width: u(m.w), height: u(m.h), transform: m.turn ? `rotate(${m.turn}deg)` : undefined }}>
-          {m.video ? <MarkVideo mark={m} playing={playing} still={still} /> : <img src={m.src} alt="" draggable={false} />}
+          <Moving playing={playing} still={still}>
+            {(running) => (m.video ? <Video src={m.src} still={m.still} running={running} style={{}} /> : <Picture src={m.src} running={running} />)}
+          </Moving>
         </div>
       ))}
-    </div>
-  )
-}
-
-function MarkVideo({ mark, playing, still }: { mark: Mark; playing?: boolean; still?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const over = usePointerOver(ref)
-  return (
-    <div ref={ref}>
-      <Video src={mark.src} still={mark.still} running={!still && !calm.matches && !!(playing || over)} style={{}} />
     </div>
   )
 }

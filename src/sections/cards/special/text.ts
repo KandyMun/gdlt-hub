@@ -175,8 +175,8 @@ export const wtxt = {
   showVersions: { wide: 'Gulsčias (kompiuteriui)', tall: 'Stačias (telefonui)' },
   showFile: 'Įkelti video arba GIF',
   showFileHint: {
-    wide: 'MP4 (H.264) arba GIF, iki 15 sekundžių ir 8 MB, geriausia 1920×1080. MP4 geriau nei GIF: jis kelis kartus mažesnis ir gražesnis.',
-    tall: 'MP4 (H.264) arba GIF, iki 15 sekundžių ir 8 MB, geriausia 1080×1920. Neprivalomas: be jo telefone matysis iškirpta gulsčio dalis.',
+    wide: 'MP4 arba GIF, iki 15 sekundžių ir 8 MB, geriausia 1920×1080. MP4 geriau nei GIF: jis kelis kartus mažesnis ir gražesnis.',
+    tall: 'MP4 arba GIF, iki 15 sekundžių ir 8 MB, geriausia 1080×1920. Neprivalomas: be jo telefone matysis iškirpta gulsčio dalis.',
   },
   showKeep: { x: 'Nukirpus lieka: kairė – dešinė, %', y: 'Nukirpus lieka: viršus – apačia, %' },
   showPlaceHint: 'Tempk kortą ten, kur ji turi pasirodyti. Kompiuteryje ir telefone jos vieta atskira.',
@@ -227,6 +227,7 @@ export const wtxt = {
   picture: 'Vaizdas', // short, for the button that adds one
   file: 'Įkelti failą',
   uploading: 'Įkeliama…',
+  converting: 'Keičiama į H.264, palauk…',
   fileHint: 'Paveikslėlis, GIF arba MP4 ar WebM video be garso, iki 4 MB. Video geriau nei GIF: jis mažesnis, stovi, kol kortos niekas neliečia, ir juda shaderyje. Ne didesnis už kortą: iki 660 px pločio ir 924 px aukščio. Video užtenka 30 kadrų per sekundę.',
   levelPicture: 'Lygio paveikslėlis',
   ownFont: (name: string) => `Įkeltas: ${name || 'be pavadinimo'}`,
