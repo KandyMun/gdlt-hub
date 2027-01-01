@@ -1,2 +1,2 @@
-const VERSION = 'v0.8.3.4.2'
+const VERSION = 'v0.8.3.4.3'
 export default VERSION

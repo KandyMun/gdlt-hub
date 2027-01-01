@@ -7,7 +7,7 @@ import { isLight, SHOW_SECONDS, type Clip, type Design, type Show, type Sound } 
 // as plain files and go straight from the storage to the browser, never through a function.
 
 export const CLIP_FILES = 'video/mp4,image/gif'
-export const CLIP_MAX = 8 * 1024 * 1024 // storage.rules let through a little more, as for other videos
+export const CLIP_MAX = 10 * 1024 * 1024 // storage.rules let through a little more, as for other videos
 const CLIP_SIDE = 1920 // pixels of the longer side: phones struggle with more
 
 interface Measured { w: number; h: number; seconds: number }

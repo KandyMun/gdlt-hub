@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.3.4.3] - 2027-01-01
+
+### Pakeista
+- Kolekcijos sąrašuose „Trūkstamos“ ir „Visos kortos“ nepasirinkus tipo korta laikoma turima, jei turi bet kurią jos versiją.
+- „Dirbtuvėse“ specialios kortos video gali būti iki 6 MB, o viso ekrano animacija iki 10 MB.
+
 ## [v0.8.3.4.2] - 2027-01-01
 
 ### Pakeista

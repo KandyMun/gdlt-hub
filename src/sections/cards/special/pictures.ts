@@ -49,13 +49,15 @@ export async function uploadPicture(file: File, uid: string, version: Version): 
 // A picture, GIF or video that is put on a card as it is. Cards are shown many at once and on phones,
 // so it can't be larger than a card, and its file has to be smaller than the storage would take.
 const ON_CARD_MAX = 4 * 1024 * 1024
+const VIDEO_MAX = 6 * 1024 * 1024 // of a layer: players get a compressed one (functions/src/cards/lighten.ts)
 export async function uploadOnCard(file: File, uid: string, onConvert?: () => void): Promise<string> {
-  return (await onCard(file, uid, onConvert)).send()
+  if (file.type.startsWith('video/') && file.size > VIDEO_MAX) throw new Error('too-large-video')
+  return (await onCard(file, uid, onConvert, VIDEO_MAX)).send()
 }
 
 // The file as every browser can play it, once it is known that it may be put on a card.
-async function onCard(uploaded: File, uid: string, onConvert?: () => void) {
-  if (uploaded.size > ON_CARD_MAX) throw new Error('too-large-on-card')
+async function onCard(uploaded: File, uid: string, onConvert?: () => void, videoMax = ON_CARD_MAX) {
+  if (uploaded.size > (uploaded.type.startsWith('video/') ? videoMax : ON_CARD_MAX)) throw new Error('too-large-on-card')
   const made = await playable(uploaded, uid, onConvert)
   const { file } = made
   const [w, h] = await (file.type.startsWith('video/') ? sizeOfVideo(file) : sizeOfPicture(file)).catch(() => [0, 0])

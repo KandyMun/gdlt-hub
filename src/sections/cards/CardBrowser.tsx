@@ -51,8 +51,8 @@ const SORTS: Record<string, { label: string; order: (t: Tile, s: CardSettings, h
   duplicates: { label: txt.sortDuplicates, order: (t) => -(t.stack?.count ?? 0) },
 }
 
-// What also shows cards that aren't owned. There are thousands of them, so there no chosen type means
-// cards without any; the other lists show all of theirs.
+// What also shows cards that aren't owned. There are thousands of them, so until a type is chosen a
+// level counts as owned with any version, and the others are shown by their card without types.
 const canMiss = (show: string) => show === 'all' || show === 'missing'
 
 // What can't be shown while cards are picked for selling.
@@ -154,13 +154,12 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
 }) {
   const [search, setSearch] = useState('')
   // Starts with the owned cards; an empty collection shows what there is to collect.
-  const [showPicked, setShow] = useState('')
-  const showChosen = showPicked || (stacks.length ? 'owned' : 'all')
+  const [showChosen, setShow] = useState(stacks.length ? 'owned' : 'all')
   const [rarities, setRarities] = useState<string[]>([])
   const [types, setTypes] = useState<string[]>([])
   const [lists, setLists] = useState(false) // on small screens the lists open with a button
   const [sort, setSort] = useState('placement')
-  const [groupPicked, setGroup] = useState('')
+  const [groupChosen, setGroup] = useState('levels')
   const [error, setError] = useState('')
   const [open, setOpen] = useState<{ levelId: number; card: CardId; autograph?: string } | null>(null)
 
@@ -168,8 +167,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   // can't be sold, so they are left out.
   const picking = pickedBefore !== null
   const show = picking && NOT_FOR_SALE.includes(showChosen) ? 'owned' : showChosen
-  // Who asks for cards they don't have wants to see every version, unless they choose otherwise.
-  const group = picking ? 'versions' : groupPicked || (canMiss(showPicked) ? 'versions' : 'levels')
+  const group = picking ? 'versions' : groupChosen
   // Copies that are gone since (sold or traded away) or became favorites are no longer picked.
   const picked = useMemo(() => {
     const ids = new Set(stacks.filter((s) => !s.favorite).flatMap((s) => s.copies.map((c) => c.id)))
@@ -191,7 +189,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
   const withMissing = canMiss(show)
   const missingOf = useMemo(() => (withMissing ? notOwned(levels, stacks) : new Map<CardLevel, Tile[]>()), [withMissing, levels, stacks])
 
-  // The tiles of one choice of rarities and types. No rarity means any, no type: see `canMiss`.
+  // The tiles of one choice of rarities and types. No choice means any, but see `canMiss`.
   const tilesOf = useCallback((rarities: string[], types: string[]) => {
     const byLevel = new Map<number, Stack[]>()
     for (const s of stacks) byLevel.set(s.levelId, [...(byLevel.get(s.levelId) ?? []), s])
@@ -221,8 +219,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
       if (!named && !owned.some((s) => hasCopy(s, q))) continue
       const matching = owned
         .filter((s) => !picking || !s.favorite)
-        // One that is looked for by the id on it is found whatever its types are.
-        .filter((s) => (named || hasCopy(s, q)) && ((!withMissing || !named) && !types.length ? fitsRarity(s) : fits(s)))
+        .filter((s) => (named || hasCopy(s, q)) && (types.length ? fits(s) : fitsRarity(s)))
         .filter((s) =>
           show === 'duplicates' ? s.count > 1
             : show === 'favorites' ? s.favorite
@@ -236,13 +233,12 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           out.push({ key: s.key, level, card: s, stack: s, others: group === 'levels' ? owned.length - 1 : 0 })
         }
       }
-      // A level that stands for itself is missing only when no fitting card of it is owned.
-      if (!named || (group === 'levels' && matching.length)) continue
+      if (!named || (types.length ? group === 'levels' && matching.length : owned.length)) continue
       const missing = (missingOf.get(level) ?? []).filter((t) => fitsRarity(t.card) && fitsTypes(t.card.types, !!t.autograph))
       out.push(...(group === 'levels' ? missing.slice(0, 1) : missing))
     }
     return out
-  }, [levels, stacks, missingOf, settings, search, show, group, picking, withMissing])
+  }, [levels, stacks, missingOf, settings, search, show, group, picking])
 
   const tiles = useMemo(() => {
     const { order } = SORTS[sort]
@@ -308,7 +304,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
           </Button>
           <div className={`${lists ? 'grid mt-3' : 'hidden'} lg:grid lg:mt-0 sm:grid-cols-2 lg:grid-cols-1 gap-4 items-start`}>
             <FilterList title={txt.rarityLabel} options={rarityOptions} chosen={rarities} onChange={setRarities} />
-            <FilterList title={txt.typeLabel} hint={withMissing ? txt.plainFirst : undefined} options={typeOptions} chosen={types} onChange={setTypes} />
+            <FilterList title={txt.typeLabel} hint={withMissing ? txt.anyVersion : undefined} options={typeOptions} chosen={types} onChange={setTypes} />
           </div>
         </div>
         {tiles.length === 0 ? (
