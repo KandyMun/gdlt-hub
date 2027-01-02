@@ -23,7 +23,7 @@ export default function OpenMany({ price, max, onOpen }: {
       <div className="flex items-center gap-2">
         <Arrow label={txt.fewer} disabled={n <= 1} onClick={() => set(n - 1)}>‹</Arrow>
         <input
-          autoFocus
+          autoFocus={matchMedia('(pointer: fine)').matches} // on a phone the keyboard would cover the page
           role="spinbutton"
           inputMode="numeric"
           autoComplete="off"

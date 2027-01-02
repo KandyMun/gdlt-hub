@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where, type DocumentSnapshot, type QuerySnapshot } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { cardFunctions, db } from '../../shared/firebase'
+import { liveDoc, liveJoint, liveList, useLive } from '../../shared/live'
 import { uploadDaily } from '../../shared/dailyUpload'
 import { levelThumbnailUrl } from '../../shared/aredl'
 import { play } from '../../shared/sounds/sounds'
@@ -14,7 +15,7 @@ import { readSignNames, type Autograph, type SignNames } from './special/design'
 
 // Everything the cards section reads from and sends to Firebase. Reads are live;
 // every change goes through a Cloud Function (functions/src/cards), except for
-// marking a favorite.
+// marking a favorite. What several pages show is kept between them (shared/live.ts).
 
 // ─── Levels as cards ─────────────────────────────────────────────────────────
 
@@ -126,22 +127,19 @@ export function imagesOf(l: CardLevel, full = false): string[] {
 }
 
 // Every LTCL level, plus deleted ones that still exist as cards. Ordered by
-// placement, deleted ones last.
-export function useCardLevels() {
-  const { levels, loaded } = useLtclLevels()
-  const [defs, setDefs] = useState<Map<number, CardDef> | null>(null)
+// placement, deleted ones last. `now`: for staff who edit them.
+const cardDefs = liveJoint('cards', (all) => new Map(all.map(([id, d]) => [Number(id), d as CardDef])))
 
-  useEffect(() => onSnapshot(collection(db, 'cards'), (snap) => {
-    setDefs(new Map(snap.docs.map((d) => [Number(d.id), d.data() as CardDef])))
-  }), [])
-
+const NO_LEVELS = new Map<number, CardLevel>()
+export function useCardLevels(now = false) {
+  const { levels, loaded } = useLtclLevels(now)
+  const defs = useLive(cardDefs(now))
   return useMemo(() => {
+    if (!loaded || !defs) return { levels: NO_LEVELS, loaded: false }
     const byId = new Map<number, CardLevel>()
-    if (loaded && defs) {
-      for (const l of levels) byId.set(l.levelId, toCardLevel(l.levelId, l, defs.get(l.levelId)))
-      for (const [id, def] of defs) if (!byId.has(id)) byId.set(id, toCardLevel(id, undefined, def))
-    }
-    return { levels: byId, loaded: loaded && defs !== null }
+    for (const l of levels) byId.set(l.levelId, toCardLevel(l.levelId, l, defs.get(l.levelId)))
+    for (const [id, def] of defs) if (!byId.has(id)) byId.set(id, toCardLevel(id, undefined, def))
+    return { levels: byId, loaded: true }
   }, [levels, loaded, defs])
 }
 
@@ -150,18 +148,13 @@ export const poolOf = (levels: Map<number, CardLevel>): PoolCard[] =>
   [...levels.values()].flatMap((l) =>
     l.onList && l.rarity ? [{ levelId: l.levelId, rarity: l.rarity, hasAnimation: hasSpecialCard(l) }] : [])
 
-export function useCardSettings(): CardSettings {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
-  useEffect(() => onSnapshot(doc(db, 'cardSettings', 'main'), (snap) => setSettings(readSettings(snap.data()))), [])
-  return settings
-}
+const cardSettings = liveDoc(() => doc(db, 'cardSettings', 'main'), (snap) => readSettings(snap.data()))
+export const useCardSettings = (): CardSettings => useLive(cardSettings()) ?? DEFAULT_SETTINGS
 
 // The names that staff gave to members for signing cards, by the member's id.
-export function useSignNames(): SignNames {
-  const [names, setNames] = useState<SignNames>({})
-  useEffect(() => onSnapshot(doc(db, 'cardSettings', 'names'), (snap) => setNames(readSignNames(snap.data())), () => {}), [])
-  return names
-}
+const signNames = liveDoc(() => doc(db, 'cardSettings', 'names'), (snap) => readSignNames(snap.data()))
+const NO_NAMES: SignNames = {}
+export const useSignNames = (): SignNames => useLive(signNames()) ?? NO_NAMES
 
 // True when the database refuses to show card data. Anyone may read it, so this
 // means the cards' Firestore rules aren't deployed in this Firebase project.
@@ -185,32 +178,27 @@ export interface CardPlayer {
   score: number
   levels: Record<string, number> // copies per level
   packsOpened: number
+  recent?: { key: string; id: string; signed?: Signed }[] // drawn last, the newest first; missing until the next pack
 }
 
 // `player` is null for someone who hasn't opened a pack or received a card yet.
+const playerOf = liveDoc((uid: string) => doc(db, 'cardPlayers', uid),
+  (snap, uid) => (snap.exists() ? ({ uid, ...snap.data() } as CardPlayer) : null))
 export function usePlayer(uid: string | undefined) {
-  const [state, setState] = useState<{ uid: string; player: CardPlayer | null }>()
-  useEffect(() => {
-    if (!uid) return
-    return onSnapshot(doc(db, 'cardPlayers', uid), (snap) => {
-      setState({ uid, player: snap.exists() ? ({ uid, ...snap.data() } as CardPlayer) : null })
-    })
-  }, [uid])
-  const current = state?.uid === uid ? state : undefined
-  return { player: current?.player ?? null, loaded: !uid || !!current }
+  const player = useLive(uid ? playerOf(uid) : null)
+  return { player: player ?? null, loaded: !uid || player !== undefined }
 }
 
 // Points of somebody's collection. Someone who has no cards yet isn't among the players.
 export const scoreOf = (players: CardPlayer[], uid: string) => players.find((p) => p.uid === uid)?.score ?? 0
 
+const allPlayers = liveList(() => collection(db, 'cardPlayers'), (snap) => snap.docs
+  .map((d) => ({ uid: d.id, ...d.data() }) as CardPlayer)
+  .sort((a, b) => b.score - a.score || a.username.localeCompare(b.username)))
+const NO_PLAYERS: CardPlayer[] = []
 export function usePlayers() {
-  const [players, setPlayers] = useState<CardPlayer[] | null>(null)
-  useEffect(() => onSnapshot(collection(db, 'cardPlayers'), (snap) => {
-    setPlayers(snap.docs
-      .map((d) => ({ uid: d.id, ...d.data() }) as CardPlayer)
-      .sort((a, b) => b.score - a.score || a.username.localeCompare(b.username)))
-  }), [])
-  return { players: players ?? [], loaded: players !== null }
+  const players = useLive(allPlayers())
+  return { players: players ?? NO_PLAYERS, loaded: !!players }
 }
 
 // Owned copies of one card, the one that was received first in front.
@@ -223,30 +211,51 @@ export interface Stack extends CardId {
   lastAt: number
 }
 
+const readStack = (d: DocumentSnapshot): Stack[] => {
+  const card = parseCardKey(d.id) // skips cards of a type that no longer exists
+  if (!card || !d.exists()) return []
+  const { copies, favorite } = d.data() as Pick<Stack, 'copies' | 'favorite'>
+  const sorted = [...copies].sort((a, b) => a.at - b.at || a.drawnAt - b.drawnAt)
+  return [{
+    ...card, key: d.id, copies: sorted, favorite,
+    count: sorted.length, firstAt: sorted[0].at, lastAt: sorted[sorted.length - 1].at,
+  }]
+}
+const readStacks = (snap: QuerySnapshot): Stack[] => snap.docs.flatMap(readStack)
+const stacksOf = liveList((uid: string) => collection(db, 'cardPlayers', uid, 'stacks'), readStacks)
+const favoritesOf = liveList((uid: string) => query(collection(db, 'cardPlayers', uid, 'stacks'), where('favorite', '==', true)), readStacks)
+
 // `favorites` leaves out all the others, which is much less to load.
 export function useStacks(uid: string | undefined, favorites = false) {
-  const [state, setState] = useState<{ uid: string; stacks: Stack[] }>()
-  useEffect(() => {
-    if (!uid) return
-    const all = collection(db, 'cardPlayers', uid, 'stacks')
-    return onSnapshot(favorites ? query(all, where('favorite', '==', true)) : all, (snap) => {
-      const stacks = snap.docs.flatMap((d) => {
-        const card = parseCardKey(d.id) // skips cards of a type that no longer exists
-        if (!card) return []
-        const { copies, favorite } = d.data() as Pick<Stack, 'copies' | 'favorite'>
-        const sorted = [...copies].sort((a, b) => a.at - b.at || a.drawnAt - b.drawnAt)
-        return [{
-          ...card, key: d.id, copies: sorted, favorite,
-          count: sorted.length, firstAt: sorted[0].at, lastAt: sorted[sorted.length - 1].at,
-        }]
-      })
-      setState({ uid, stacks })
-    })
-  }, [uid, favorites])
-  const current = state?.uid === uid ? state : undefined
-  return { stacks: current?.stacks ?? NO_STACKS, loaded: !uid || !!current }
+  const stacks = useLive(uid ? (favorites ? favoritesOf : stacksOf)(uid) : null)
+  return { stacks: stacks ?? NO_STACKS, loaded: !uid || !!stacks }
 }
 const NO_STACKS: Stack[] = []
+
+const FEW = 100 // more cards than this are not worth asking for one by one
+const oneOf = liveDoc((uid: string, key: string) => doc(db, 'cardPlayers', uid, 'stacks', key), readStack)
+
+// Only some of a player's cards, by card key, without loading all the others.
+export function useSomeStacks(uid: string | undefined, keys: string[]) {
+  const wanted = [...new Set(keys)].sort().join(' ')
+  const many = wanted.split(' ').length > FEW
+  const all = useStacks(many ? uid : undefined)
+  const [some, setSome] = useState<{ of: string; stacks: Stack[] }>()
+  const of = `${uid} ${wanted}`
+  useEffect(() => {
+    if (!uid || !wanted || many) return
+    const list = wanted.split(' ').map((key) => oneOf(uid, key))
+    const look = () => {
+      const now = list.map((one) => one.get())
+      if (now.every((s) => s !== undefined)) setSome({ of: `${uid} ${wanted}`, stacks: now.flat() })
+    }
+    const stops = list.map((one) => one.subscribe(look))
+    look() // those that were there already
+    return () => stops.forEach((stop) => stop())
+  }, [uid, wanted, many])
+  if (many || !uid || !wanted) return all
+  return some?.of === of ? { stacks: some.stacks, loaded: true } : { stacks: NO_STACKS, loaded: false }
+}
 
 // The copy that stands for all of them: a signed one, otherwise the oldest.
 export const shownCopy = (s: { copies: Copy[] }): Copy => s.copies.find((c) => c.signed) ?? s.copies[0]
@@ -294,7 +303,7 @@ export interface OwnedCard {
 
 // The hardest cards to draw that somebody has, the hardest first, enough of them for every
 // choice of rarities and types, and all the signed ones that anybody has. The server works them out
-// every few minutes. Null while loading, 'failed' when it didn't answer.
+// again now and then (rarest.ts). Null while loading, 'failed' when it didn't answer.
 export function useRarest(): { cards: OwnedCard[]; signed: OwnedCard[] | 'failed' } | 'failed' | null {
   const [state, setState] = useState<ReturnType<typeof useRarest>>(null)
   useEffect(() => {

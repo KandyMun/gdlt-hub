@@ -17,7 +17,7 @@ import SettingsForm from './SettingsForm'
 export default function CardsAdminPage() {
   const canManage = useCan('manage_cards')
   const isAdmin = useIsAdmin()
-  const { levels, loaded } = useCardLevels()
+  const { levels, loaded } = useCardLevels(true)
   const settings = useCardSettings()
   const [tab, setTab] = useState<'cards' | 'settings' | 'preview' | 'names' | 'players'>('cards')
   // Kept here because the form starts over whenever the saved settings change.

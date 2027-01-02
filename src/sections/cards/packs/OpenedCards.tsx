@@ -3,7 +3,7 @@ import { useAuth } from '../../../shared/AuthContext'
 import { play } from '../../../shared/sounds/sounds'
 import { startTogether } from '../../../shared/sounds/together'
 import { RARITIES, cardKey, exactChance, hasSpecialCard, likelihood, type CardSettings, type PoolCard } from '../rules'
-import { isExtra, typeNames, useStacks, type CardLevel, type DrawnCard } from '../data'
+import { isExtra, typeNames, useSomeStacks, type CardLevel, type DrawnCard } from '../data'
 import { cardsN, txt } from '../text'
 import { RarityName } from '../ui'
 import CardView from '../CardView'
@@ -63,7 +63,7 @@ export default function OpenedCards({ cards, pool, settings, many }: {
   many: boolean
 }) {
   // What SellPulled leaves unsold stays bright afterwards.
-  const { stacks } = useStacks(useAuth().user?.uid)
+  const { stacks } = useSomeStacks(useAuth().user?.uid, cards.map((c) => cardKey(c.card)))
   const favorites = new Set(stacks.filter((s) => s.favorite).map((s) => s.key))
   const kept = ({ card }: Opened) => !!card.signed || favorites.has(cardKey(card))
   const [spread, setSpread] = useState<string[]>([]) // rarities whose pile was laid out

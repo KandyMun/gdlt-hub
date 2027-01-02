@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.8.3.4.6] - 2027-01-02
+
+### Pakeista
+- Puslapiai atsidaro su daug mažiau duomenų, o grįžus į ką tik žiūrėtą puslapį jie nebesiunčiami iš naujo.
+- „Paskutinės ištrauktos“ pakelių puslapyje rodo 5 paskutines kortas, net jei jas jau pardavei.
+- „Kortų paieškoje“ rečiausių ir autografuotų kortų sąrašas atsinaujina žaidėjui baigus traukti kortas, vėliausiai maždaug po valandos.
+- Telefone paspaudus „Atidaryti daug“ klaviatūra atsidaro tik palietus skaičių.
+
 ## [v0.8.3.4.5] - 2027-01-02
 
 ### Pakeista

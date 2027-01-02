@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore'
+import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
 import { isPicture } from '../../shared/dailyUpload'
+import { liveList, useLive } from '../../shared/live'
 import type { LtclLevel } from './ltclLevels'
 
 // LTCL packs: named groups of levels stored in Firestore (`packs` collection,
@@ -76,20 +76,13 @@ function byName(a: LtclPack, b: LtclPack): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 }
 
+const allPacks = liveList(() => collection(db, 'packs'),
+  (snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LtclPack, 'id'>) })).sort(byName))
+
+const NO_PACKS: LtclPack[] = []
 export function useLtclPacks() {
-  const [packs, setPacks] = useState<LtclPack[]>([])
-  const [loaded, setLoaded] = useState(false)
-
-  useEffect(() => {
-    return onSnapshot(collection(db, 'packs'), (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LtclPack, 'id'>) }))
-      list.sort(byName)
-      setPacks(list)
-      setLoaded(true)
-    })
-  }, [])
-
-  return { packs, loaded }
+  const packs = useLive(allPacks())
+  return { packs: packs ?? NO_PACKS, loaded: !!packs }
 }
 
 // ─── Admin writes ────────────────────────────────────────────────────────────

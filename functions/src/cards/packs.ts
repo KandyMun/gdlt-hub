@@ -2,6 +2,7 @@ import { randomInt } from 'crypto'
 import type { Transaction } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
+import { jointOf } from '../joint'
 import { CARDS_REGION, OPEN_MAX, cardKey, drawCard, hasSpecialCard, isRarity, readSettings, type CardId, type PoolCard } from './rules'
 import { loadAutographs, mayBeSigned } from './autographs'
 import { signedTypes } from './design'
@@ -28,11 +29,11 @@ interface Drawn {
 export async function drawPacks(count: number): Promise<Drawn> {
   // Everything that can be read at the same time is, because each trip to the
   // database is time the player waits.
-  const [defs, settingsDoc] = await Promise.all([db.collection('cards').get(), settingsRef.get()])
+  const [defs, settingsDoc] = await Promise.all([jointOf('cards'), settingsRef.get()])
   const settings = readSettings(settingsDoc.data())
-  let pool: PoolCard[] = defs.docs
-    .filter((d) => isRarity(d.data().rarity))
-    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: hasSpecialCard(d.data()) }))
+  let pool: PoolCard[] = [...defs]
+    .filter(([, d]) => isRarity(d.rarity))
+    .map(([id, d]) => ({ levelId: Number(id), rarity: d.rarity, hasAnimation: hasSpecialCard(d) }))
 
   // Draw, then check that the drawn levels are still on the LTCL. A level that
   // was removed from the list leaves the pool and its place is drawn again.
@@ -59,7 +60,7 @@ export async function drawPacks(count: number): Promise<Drawn> {
   const remember = async () => {
     // Remember what the level looked like, so the card can still be shown if the
     // level is ever deleted from the LTCL. Mostly nothing has changed since the last time.
-    const known = new Map(defs.docs.map((d) => [Number(d.id), d.data().lastSeen as LevelDoc | undefined]))
+    const known = new Map([...defs].map(([id, d]) => [Number(id), d.lastSeen as LevelDoc | undefined]))
     const writer = db.batch()
     let changed = false
     for (const [id, lv] of levels) {
@@ -76,7 +77,7 @@ export async function drawPacks(count: number): Promise<Drawn> {
     }
     if (changed) await writer.commit()
   }
-  const autographs = new Map(defs.docs.map((d) => [Number(d.id), d.data().autographs]))
+  const autographs = new Map([...defs].map(([id, d]) => [Number(id), d.autographs]))
   const signable = drawn.filter((c) => mayBeSigned(c, autographs.get(c.levelId)))
   return {
     cards: drawn, keys: [...drawn, ...signable.map(asSigned)].map(cardKey), signable: signable.map((c) => c.levelId), remember,
@@ -100,6 +101,7 @@ export async function addDrawn(tx: Transaction, mine: Collection, { cards, signa
     mine.add(key, { id, at: now, drawnAt: now, ...(signed && { signed }) })
     return { ...card, key, id, isNew, isNewLevel, ...(signed && { signed }) }
   })
+  mine.drew(added)
   autographs.save()
   return added
 }

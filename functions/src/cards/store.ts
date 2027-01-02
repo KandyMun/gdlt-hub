@@ -3,8 +3,8 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import { db, SUPER_ADMIN_UID } from '../firebase'
 import {
-  parseCardKey, readSettings, refill, stackPoints,
-  type CardId, type CardSettings, type Copy, type CopyRef,
+  RARITIES, parseCardKey, readSettings, refill, stackPoints,
+  type CardId, type CardSettings, type Copy, type CopyRef, type Signed,
 } from './rules'
 
 // Where the card game keeps its data. Players can read all of this, but only
@@ -14,10 +14,11 @@ import {
 //                                     approved (designs.ts), also autographs (autographs.ts)
 //   cardSettings/main                 prices, odds, multipliers
 //   cardSettings/names                other names members have on the LTCL (names.ts)
-//   cardPlayers/{uid}                 currency, points, copies per level
+//   cardPlayers/{uid}                 currency, points, copies per level, the last drawn cards
 //   cardPlayers/{uid}/stacks/{key}    owned cards; the copies of one card share a
 //                                     document and are listed in `copies`
 //   cardTrades/{id}                   trade offers
+//   joint/levels, joint/cards         all levels and all `cards` whole, each in one document (../joint.ts)
 //   cardStats/rarestByTypes           the rarest cards anyone has (rarest.ts); not read directly
 
 export const settingsRef = db.collection('cardSettings').doc('main')
@@ -94,6 +95,12 @@ interface Stack extends CardId {
   favorite: boolean
 }
 
+// The last cards somebody drew, the newest first, for the packs page (RecentPulls.tsx). It would have to
+// ask for all of their cards otherwise. Those sold since then stay in it.
+interface Drew { key: string; id: string; signed?: Signed }
+const DREW = 5
+const rarityOf = (c: Drew) => RARITIES.findIndex((r) => r.id === parseCardKey(c.key)?.rarity)
+
 // Load everything first, change it with add/remove/pay/earn, then save().
 // Points and per-level totals are kept in step here and nowhere else.
 export class Collection {
@@ -112,6 +119,7 @@ export class Collection {
     private score: number,
     private levels: Record<string, number>,
     private packsOpened: number,
+    private recent: Drew[] | undefined, // missing until the next pack
     private stacks: Map<string, Stack | null>,
   ) {}
 
@@ -131,7 +139,7 @@ export class Collection {
       tx, playerRef(uid), settings, now,
       username || p.username || '', p.createdAt ?? now,
       wallet.balance, wallet.earned, wallet.refillAt,
-      p.score ?? 0, { ...(p.levels ?? {}) }, p.packsOpened ?? 0,
+      p.score ?? 0, { ...(p.levels ?? {}) }, p.packsOpened ?? 0, p.recent,
       new Map(unique.map((k, i) => [k, stackDocs[i].exists ? (stackDocs[i].data() as Stack) : null])),
     )
   }
@@ -214,6 +222,12 @@ export class Collection {
     this.earned += amount
   }
 
+  drew(cards: Drew[]): void {
+    const kept = cards.map(({ key, id, signed }) => ({ key, id, ...(signed && { signed }) }))
+      .sort((a, b) => rarityOf(b) - rarityOf(a))
+    this.recent = [...kept, ...(this.recent ?? [])].slice(0, DREW)
+  }
+
   openedPacks(count: number): void {
     this.packsOpened += count
   }
@@ -235,6 +249,7 @@ export class Collection {
       score: this.points,
       levels: this.levels,
       packsOpened: this.packsOpened,
+      ...(this.recent && { recent: this.recent }),
     })
   }
 }

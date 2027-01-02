@@ -15,6 +15,9 @@ export { redeemPromoCode } from './promo'
 // Comment counts and notifications of the freepost.
 export { onComment } from './freepost'
 
+// Levels and cards kept whole in one document each (functions/src/joint.ts).
+export { joinLevels, joinCards, remakeJoint } from './joint'
+
 // Public — set in functions/.env (DISCORD_CLIENT_ID=...)
 const DISCORD_CLIENT_ID = defineString('DISCORD_CLIENT_ID')
 // Secret — set via: firebase functions:secrets:set DISCORD_CLIENT_SECRET

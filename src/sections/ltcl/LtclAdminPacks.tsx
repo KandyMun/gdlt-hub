@@ -10,7 +10,7 @@ import Spinner from '../../shared/Spinner'
 // choose which levels each one groups. Gated by manage_levels (list-admin).
 export default function LtclAdminPacks() {
   const { t } = useI18n()
-  const { levels, loaded: levelsLoaded } = useLtclLevels()
+  const { levels, loaded: levelsLoaded } = useLtclLevels(true)
   const { packs, loaded: packsLoaded } = useLtclPacks()
   const [editing, setEditing] = useState<LtclPack | null>(null)
   const [adding, setAdding] = useState(false)

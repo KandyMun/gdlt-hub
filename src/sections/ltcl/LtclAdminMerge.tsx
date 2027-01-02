@@ -199,7 +199,7 @@ function AccountPicker({
 // display names resolve correctly everywhere going forward.
 export default function LtclAdminMerge() {
   const { t } = useI18n()
-  const { levels, loaded } = useLtclLevels()
+  const { levels, loaded } = useLtclLevels(true)
   const entries = useMemo(() => buildLeaderboard(levels), [levels])
 
   const [users, setUsers] = useState<UserRow[]>([])

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../../../shared/AuthContext'
 import Money from '../../../shared/currency/Money'
 import { cardKey, sellValue, type CardSettings } from '../rules'
-import { isExtra, sellCopies, useStacks, type CardLevel, type DrawnCard } from '../data'
+import { isExtra, sellCopies, useSomeStacks, type CardLevel, type DrawnCard } from '../data'
 import { errorText, txt } from '../text'
 import { Button } from '../ui'
 import PointsAfterSale from '../PointsAfterSale'
@@ -17,8 +17,7 @@ export default function SellPulled({ cards: pulled, levels, settings }: {
   settings: CardSettings
 }) {
   const { user } = useAuth()
-  // RecentPulls on the same page listens to them too, so this reads nothing more.
-  const { stacks } = useStacks(user?.uid)
+  const { stacks, loaded } = useSomeStacks(user?.uid, pulled.map(cardKey))
   const [asking, setAsking] = useState<'all' | 'extra' | null>(null)
   const [busy, setBusy] = useState(false)
   const [sold, setSold] = useState<'all' | 'extra' | null>(null)
@@ -52,7 +51,8 @@ export default function SellPulled({ cards: pulled, levels, settings }: {
     <>
       {error && <p className={`${row} text-red-400`}>{error}</p>}
       {sold && <p data-sold={sold} className={`${row} text-emerald-400`}>{txt.soldFor} <Money n={gained} /></p>}
-      {sold === 'all' ? null : !asking ? (
+      {/* Not before it is known which of them are favorites. */}
+      {sold === 'all' || !loaded ? null : !asking ? (
         <>
           {extra.length > 0 && <Button onClick={() => setAsking('extra')}>{txt.sellDuplicates} ({extra.length}) · <Money n={worth(extra)} /></Button>}
           {all.length > 0 && <Button onClick={() => setAsking('all')}>{sold ? txt.sellPulledRest : txt.sellPulled} · <Money n={worth(all)} /></Button>}

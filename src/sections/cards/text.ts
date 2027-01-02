@@ -263,7 +263,7 @@ export const txt = {
 
   // The rarest cards and who has them
   rarestTitle: 'Rečiausios kortos',
-  rarestNote: 'Žaidėjų turimos kortos, kurias sunkiausia ištraukti. Naujos kortos čia atsiranda maždaug po minutės.',
+  rarestNote: 'Žaidėjų turimos kortos, kurias sunkiausia ištraukti. Naujos kortos čia atsiranda žaidėjui baigus jas traukti, vėliausiai maždaug po valandos.',
   rarestNone: 'Dar niekas neturi nė vienos kortos.',
   rarestFailed: 'Kortų užkrauti nepavyko. Pabandyk vėliau.',
   findTitle: 'Kortų paieška',
@@ -277,7 +277,7 @@ export const txt = {
   findWho: (name: string) => `Kas turi „${name}“`,
   findWhoNote: 'Visos šios kortos versijos, kurias turi žaidėjai, nuo sunkiausiai ištraukiamos.',
   findWhoSigned: 'Visos šios kortos kopijos su autografu, kurias turi žaidėjai.',
-  findSignedNote: 'Visos žaidėjų turimos kortos su autografu. Naujos kortos čia atsiranda maždaug po minutės.',
+  findSignedNote: 'Visos žaidėjų turimos kortos su autografu. Naujos kortos čia atsiranda žaidėjui baigus jas traukti, vėliausiai maždaug po valandos.',
   findNobody: 'Tokios kortos niekas neturi.',
   collectionPoints: 'Kolekcijos taškai',
   pointsAfterSale: 'Kolekcijos taškai po pardavimo',

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
+import { collection, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
 import { isPicture } from '../../shared/dailyUpload'
+import { liveJoint, useLive } from '../../shared/live'
 import { knownName } from '../../shared/userProfiles'
 
 // Placements past this are "Legacy" and worth 0 points.
@@ -199,25 +199,18 @@ function byPlacement(a: LtclLevel, b: LtclLevel): number {
   return a.name.localeCompare(b.name)
 }
 
-export function useLtclLevels() {
-  const [levels, setLevels] = useState<LtclLevel[]>([])
-  const [loaded, setLoaded] = useState(false)
+const allLevels = liveJoint('levels', (all) => all.map(([, d]) => {
+  const level = d as LtclLevel
+  // The rules can't look inside the records, and one broken record would take down every page with the list.
+  const records = Array.isArray(level.records) ? level.records.filter((r) => typeof r?.username === 'string') : []
+  return { ...level, records }
+}).sort(byPlacement))
 
-  useEffect(() => {
-    return onSnapshot(collection(db, 'levels'), (snap) => {
-      const list = snap.docs.map((d) => {
-        const level = d.data() as LtclLevel
-        // The rules can't look inside the records, and one broken record would take down every page with the list.
-        const records = Array.isArray(level.records) ? level.records.filter((r) => typeof r?.username === 'string') : []
-        return { ...level, records }
-      })
-      list.sort(byPlacement)
-      setLevels(list)
-      setLoaded(true)
-    })
-  }, [])
-
-  return { levels, loaded }
+const NO_LEVELS: LtclLevel[] = []
+// `now`: for staff who edit them.
+export function useLtclLevels(now = false) {
+  const levels = useLive(allLevels(now))
+  return { levels: levels ?? NO_LEVELS, loaded: !!levels }
 }
 
 // ─── Changelog phrasing (pure) ───────────────────────────────────────────────

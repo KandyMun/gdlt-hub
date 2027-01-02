@@ -40,6 +40,8 @@ The browser only asks and shows the result.
 | change the signs of type combinations in a card's window | `Combinations.tsx`; their colours: `signOf` in `effects.tsx` |
 | change the coloured dots of the types | `TypeDots.tsx`, `TYPE_COLOURS` in `effects.tsx` |
 | change the exact chance of a card | `exactChance` in `functions/src/cards/rules.ts` |
+| change the documents that hold all levels and all cards at once, which is what the site reads | `functions/src/joint.ts`, `liveJoint` in `src/shared/live.ts` |
+| change how long loaded lists are kept after leaving a page | `KEPT` in `src/shared/live.ts` |
 | change which cards that aren't owned a collection shows | `notOwned` in `CardBrowser.tsx`; the sets of types: `typeSets` in `data.ts` |
 | change when the pictures and videos on a card move | `special/moving.ts`; animated pictures (GIF): `special/Picture.tsx` |
 | change the filters of a collection | `CardBrowser.tsx`; the lists of rarities and types: `FilterList.tsx` |

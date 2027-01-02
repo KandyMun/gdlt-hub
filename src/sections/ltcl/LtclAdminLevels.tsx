@@ -116,7 +116,7 @@ function LevelRow({
 export default function LtclAdminLevels() {
   const { t } = useI18n()
   const canManageLevels = useCan('manage_levels')
-  const { levels, loaded } = useLtclLevels()
+  const { levels, loaded } = useLtclLevels(true)
   const guard = useDraftGuard()
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<LtclLevel | null>(null)

@@ -1,13 +1,18 @@
 import { onCall } from 'firebase-functions/v2/https'
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { db } from '../firebase'
+import { jointOf } from '../joint'
 import { CARDS_REGION, exactChance, hasSpecialCard, isRarity, parseCardKey, readSettings, type Copy, type PoolCard, type Signed } from './rules'
 import { settingsRef } from './store'
 
 // Different cards of every rarity with every combination of types. The site filters them by
 // both and shows as many: whatever is chosen, its rarest cards are then among them.
 const SHOWN = 60
-const KEPT = 60_000 // how long a list is used before it is made anew, ms
+// Every card of every player is thousands of documents, and the database counts each one it reads. So
+// the list isn't always the newest (ms):
+const KEPT = 10 * 60_000 // how long it is used before looking whether anybody's cards changed
+const QUIET = 10 * 60_000 // a player's cards are read again once they haven't changed for this long...
+const LATEST = 60 * 60_000 // ...or this long after the last time; levels and settings are looked at as rarely
 
 // Kept short, because there are many of them: an owner is a place in the list of players.
 interface Rarest {
@@ -17,51 +22,63 @@ interface Rarest {
   signed: [key: string, copies: [player: number, autograph: string, n: number][]][]
 }
 
-// { at, list }, where `list` is the above as JSON.
+// { at, made, list }: when it was last looked at and last made, and the above as JSON.
 const saved = db.collection('cardStats').doc('rarestByTypes')
 
-interface Owned { key: string; count: number; drawnAt: number; signed: Signed[] }
+type Owned = [key: string, count: number, drawnAt: number, signed: Signed[]]
 
-// The cards of every player as they were last read, kept while this server runs. Whatever
-// changes a player's cards also writes the player's own document (Collection.save), so only
-// the cards of players whose document changed since are read again. The document is read
-// before the cards: a change in between is then noticed the next time.
-const lastRead = new Map<string, { changed: string; cards: Owned[] }>()
+// The cards of each player as they were last read. Whatever changes a player's cards also writes the
+// player's own document (Collection.save), so that one tells whether they are still the same.
+// Kept in the database too, because this server is often stopped and started again.
+interface LastRead { changed: string; at: number; cards: Owned[] }
+const lastRead = new Map<string, LastRead>()
+const keptOf = (uid: string) => db.collection('cardStats').doc(`owned_${uid}`)
+const changedOf = ({ updateTime: t }: QueryDocumentSnapshot) => `${t.seconds}.${t.nanoseconds}`
 
-async function ownedCards(players: QueryDocumentSnapshot[]): Promise<Owned[][]> {
-  return Promise.all(players.map(async (player) => {
-    const changed = `${player.updateTime.seconds}.${player.updateTime.nanoseconds}`
-    const before = lastRead.get(player.id)
-    if (before?.changed === changed) return before.cards
-    const stacks = await player.ref.collection('stacks').select('copies').get()
-    const cards = stacks.docs.flatMap((d): Owned[] => {
-      const copies = (d.data().copies ?? []) as Copy[]
-      return copies.length ? [{ key: d.id, count: copies.length, drawnAt: Math.min(...copies.map((c) => c.drawnAt)), signed: copies.flatMap((c) => c.signed ?? []) }] : []
-    })
-    lastRead.set(player.id, { changed, cards })
-    return cards
-  }))
+async function recall(players: QueryDocumentSnapshot[]): Promise<void> {
+  const unsure = players.filter((p) => lastRead.get(p.id)?.changed !== changedOf(p))
+  if (!unsure.length) return
+  for (const d of await db.getAll(...unsure.map((p) => keptOf(p.id)))) {
+    const uid = d.id.slice('owned_'.length)
+    const { changed, at, cards } = d.data() ?? {}
+    if (cards && at > (lastRead.get(uid)?.at ?? 0)) lastRead.set(uid, { changed, at, cards: JSON.parse(cards) })
+  }
 }
 
-async function findRarest(): Promise<Rarest> {
-  const [settingsDoc, defs, levels, players] = await Promise.all([
+function hasToBeRead(player: QueryDocumentSnapshot, now: number): boolean {
+  const before = lastRead.get(player.id)
+  return !before || (before.changed !== changedOf(player) &&
+    (now - player.updateTime.toMillis() > QUIET || now - before.at > LATEST))
+}
+
+// `player` was read before the cards: a change in between is then noticed the next time.
+async function readCards(player: QueryDocumentSnapshot, now: number): Promise<void> {
+  const stacks = await player.ref.collection('stacks').select('copies').get()
+  const cards = stacks.docs.flatMap((d): Owned[] => {
+    const copies = (d.data().copies ?? []) as Copy[]
+    return copies.length ? [[d.id, copies.length, Math.min(...copies.map((c) => c.drawnAt)), copies.flatMap((c) => c.signed ?? [])]] : []
+  })
+  const read: LastRead = { changed: changedOf(player), at: now, cards }
+  lastRead.set(player.id, read)
+  await keptOf(player.id).set({ ...read, cards: JSON.stringify(cards) })
+}
+
+async function findRarest(players: QueryDocumentSnapshot[]): Promise<Rarest> {
+  const [settingsDoc, defs, levels] = await Promise.all([
     settingsRef.get(),
-    db.collection('cards').get(),
-    db.collection('levels').select().get(),
-    db.collection('cardPlayers').select('username').get(),
+    jointOf('cards'),
+    jointOf('levels'),
   ])
   const settings = readSettings(settingsDoc.data())
-  const listed = new Set(levels.docs.map((d) => d.id))
-  const pool: PoolCard[] = defs.docs
-    .filter((d) => listed.has(d.id) && isRarity(d.data().rarity))
-    .map((d) => ({ levelId: Number(d.id), rarity: d.data().rarity, hasAnimation: hasSpecialCard(d.data()) }))
-  const names: Rarest['players'] = players.docs.map((d) => [d.id, String(d.data().username ?? '')])
-  const owned = await ownedCards(players.docs)
+  const pool: PoolCard[] = [...defs]
+    .filter(([id, d]) => levels.has(id) && isRarity(d.rarity))
+    .map(([id, d]) => ({ levelId: Number(id), rarity: d.rarity, hasAnimation: hasSpecialCard(d) }))
+  const names: Rarest['players'] = players.map((d) => [d.id, String(d.data().username ?? '')])
 
   const found = new Map<string, { chance: number; kind: string; owners: { player: number; count: number; drawnAt: number }[] }>()
   const signed = new Map<string, Rarest['signed'][number][1]>()
-  owned.forEach((cards, player) => {
-    for (const { key, count, drawnAt, signed: marks } of cards) {
+  players.forEach(({ id }, player) => {
+    for (const [key, count, drawnAt, marks] of lastRead.get(id)?.cards ?? []) {
       const card = parseCardKey(key)
       if (!card) continue
       if (marks.length) signed.set(key, [...(signed.get(key) ?? []), ...marks.map((s): [number, string, number] => [player, s.id, s.n])])
@@ -95,7 +112,15 @@ export const rarestCards = onCall({ region: CARDS_REGION }, async (): Promise<Ra
   const now = Date.now()
   const old = (await saved.get()).data()
   if (old && now - old.at < KEPT) return JSON.parse(old.list)
-  const fresh = await findRarest()
-  await saved.set({ at: now, list: JSON.stringify(fresh) })
+  const players = (await db.collection('cardPlayers').select('username').get()).docs
+  await recall(players)
+  const due = players.filter((p) => hasToBeRead(p, now))
+  if (old && !due.length && now - (old.made ?? 0) < LATEST) {
+    await saved.update({ at: now })
+    return JSON.parse(old.list)
+  }
+  await Promise.all(due.map((p) => readCards(p, now)))
+  const fresh = await findRarest(players)
+  await saved.set({ at: now, made: now, list: JSON.stringify(fresh) })
   return fresh
 })

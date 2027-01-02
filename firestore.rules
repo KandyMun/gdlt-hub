@@ -256,6 +256,12 @@ service cloud.firestore {
                         && request.resource.data.records is list);
     }
 
+    // All levels and all cards, each list in one document (functions/src/joint.ts).
+    match /joint/{name} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // LTCL packs: named groups of levels. Anyone can read; list-admins (or
     // admin) create/edit/delete them. A pack must hold at least 3 levels — the
     // editor enforces this too, but the rule is the source of truth.
