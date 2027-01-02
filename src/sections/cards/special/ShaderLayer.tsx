@@ -21,7 +21,7 @@ export default function ShaderLayer({ code: given, pictures, running, still, see
   const load = useRef<() => void>(() => {})
   const sources = useSources(pictures, () => load.current())
   const look = { code, seed, rarity: rgbOf(rarity), colours: colours?.map(rgbaOf) as Painting['colours'], frame, place }
-  const { ref, drawn } = useDrawing({
+  const { ref, drawn, key } = useDrawing({
     running, still, sources, code, what: JSON.stringify(look), redrawRef: load,
     draw(pen, now) {
       const ok = paint(pen, { ...look, ...now, pictures: sources.current })
@@ -31,7 +31,7 @@ export default function ShaderLayer({ code: given, pictures, running, still, see
   })
   return (
     <>
-      <canvas ref={ref} className="sp-fill" style={drawn ? undefined : { visibility: 'hidden' }} />
+      <canvas key={key} ref={ref} className="sp-fill" style={drawn ? undefined : { visibility: 'hidden' }} />
       {!drawn && fallback}
     </>
   )

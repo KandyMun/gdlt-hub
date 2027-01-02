@@ -4,7 +4,7 @@ import { useDrawing, useSources } from './drawing'
 import { READY, roomFor } from './effects'
 import { useFont } from './fonts'
 import { useHeld } from './onstage'
-import { forget, paintAll, Painted, placedVideo, rgbaOf, rgbOf, ShadersOn, type Painting, type ShaderPicture } from './shader'
+import { canvasOf, forget, paintAll, Painted, placedVideo, rgbaOf, rgbOf, ShadersOn, type Painting, type ShaderPicture } from './shader'
 import { drawFrame, drawPicture, drawShape, drawStars, drawText } from './stage'
 
 // A layer with effects on it. The layer itself (`children`) is drawn on a canvas, changed by a
@@ -68,11 +68,11 @@ export default function EffectLayer({ layer, text, picture, stars, running, stil
     }
   }
 
-  const { ref, drawn } = useDrawing({
+  const { ref, drawn, key } = useDrawing({
     running, still, sources, what, redrawRef: load, code: JSON.stringify(layer.effects.map((e) => [e.kind, e.code])),
     draw(pen, now) {
       const film = layer.kind === 'picture' && sources.current[0] instanceof HTMLVideoElement ? sources.current[0] : null
-      const { width, height } = pen.canvas
+      const { width, height } = canvasOf(pen)
       const scale = width / place[0]
       stage.current ??= { canvas: document.createElement('canvas'), holds: '' }
       const { canvas } = stage.current
@@ -125,7 +125,7 @@ export default function EffectLayer({ layer, text, picture, stars, running, stil
         <Painted value={onPaint}>{children}</Painted>
       </div>
       <canvas
-        ref={ref} data-effects=""
+        key={key} ref={ref} data-effects=""
         style={{
           position: 'absolute', left: `calc(${-room} * var(--u))`, top: `calc(${-room} * var(--u))`,
           width: `calc(${place[0]} * var(--u))`, height: `calc(${place[1]} * var(--u))`, maxWidth: 'none',

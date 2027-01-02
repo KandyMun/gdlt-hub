@@ -5,6 +5,7 @@ import SpecialShow from '../packs/SpecialShow'
 import { Button } from '../ui'
 import { CLIP_FILES, clipFor, filmHasSound, hasSound, uploadClip } from './clips'
 import { Num } from './controls'
+import { useAddress } from './files'
 import { useHeld } from './onstage'
 import { CARD_SIZES, readPlaces, SHOW_SECONDS, SOUND_LOUDEST, SOUND_SECONDS, type Clip, type Design, type Place, type Show } from './design'
 import { wtxt } from './text'
@@ -58,8 +59,8 @@ export function ShowFrames({ show, onSeconds, onPlace }: {
             {clip && (
               <div className="sf" style={{ aspectRatio: shape }}>
                 {clip.gif ? <img key={clip.src} src={clip.src} alt="" style={style} /> : (
-                  <video
-                    key={clip.src} src={clip.src} autoPlay loop muted playsInline style={style}
+                  <Film
+                    key={clip.src} file={clip.src} autoPlay={!held} style={style}
                     onLoadedMetadata={(e) => onSeconds?.(clip, Math.min(SHOW_SECONDS, e.currentTarget.duration))}
                     onTimeUpdate={({ currentTarget: film }) => film.parentElement?.toggleAttribute('data-out', film.currentTime >= Math.min(at, film.duration - LAST) - 0.01)}
                   />
@@ -73,6 +74,10 @@ export function ShowFrames({ show, onSeconds, onPlace }: {
       })}
     </div>
   )
+}
+
+function Film({ file, ...rest }: { file: string } & React.VideoHTMLAttributes<HTMLVideoElement>) {
+  return <video src={useAddress(file, true) ?? undefined} loop muted playsInline {...rest} />
 }
 
 // The card with its title in a small screen.
@@ -148,10 +153,11 @@ export function ShowSound({ show, onChange }: { show: Show; onChange: (set: Part
   )
 }
 
-// Where a maker gives a special card a video or a GIF over the whole screen.
-export default function ShowField({ show, track, onChange }: { show: Show | null; track: boolean; onChange: (to: (show: Show | null) => Show | null, mark: string) => void }) {
+// Where a maker gives a special card a video or a GIF over the whole screen. `shown` is the same
+// with lighter files (designs.ts).
+export default function ShowField({ show, shown, track, onChange }: { show: Show | null; shown: Show | null; track: boolean; onChange: (to: (show: Show | null) => Show | null, mark: string) => void }) {
   const [lengths, setLengths] = useState<Record<string, number>>({}) // by the address of the file
-  const seconds = Math.max(0, ...[show?.wide, show?.tall].map((clip) => (clip && (clip.gif || lengths[clip.src])) || 0)) || SHOW_SECONDS
+  const seconds = Math.max(0, ...[shown?.wide, shown?.tall].map((clip) => (clip && (clip.gif || lengths[clip.src])) || 0)) || SHOW_SECONDS
   const set = (id: Version, clip: Clip | null, at?: number) => onChange((now) => {
     // The first video with a sound is heard at once, unless the card has a track already.
     const heard = now && filmHasSound(now) ? now.heard : hasSound(clip) && !track
@@ -169,10 +175,10 @@ export default function ShowField({ show, track, onChange }: { show: Show | null
     <div className="flex flex-col gap-3">
       <h2 className="text-white font-semibold text-sm">{wtxt.film}</h2>
       <p className="text-neutral-400 text-xs">{wtxt.showHint}</p>
-      {show && (
+      {show && shown && (
         <>
           <ShowFrames
-            show={show} onSeconds={({ src }, s) => setLengths((all) => ({ ...all, [src]: s }))}
+            show={shown} onSeconds={({ src }, s) => setLengths((all) => ({ ...all, [src]: s }))}
             onPlace={(id, place) => put(id, place, 'dragged')}
           />
           <p className="text-neutral-400 text-xs">{wtxt.showPlaceHint}</p>

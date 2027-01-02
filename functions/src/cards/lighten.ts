@@ -10,12 +10,12 @@ import { db } from '../firebase'
 import { isUploaded } from './designs'
 import { CARDS_REGION } from './rules'
 import { getCaller, refuse } from './store'
-import { CARD_H, CARD_W, LIGHT, readDesign, SHOW_SECONDS, type Design, type Light } from './design'
+import { CARD_H, CARD_W, LIGHT, readDesign, SHOW_SECONDS, videosOn, type Design, type Light } from './design'
 
 // Makers upload videos as they have them, often with more pixels than a card ever shows and too
-// heavy for a phone or a slow connection. When a special card gets into packs, lighter versions
-// of its videos are made, and the site shows those (`lightened` in design.ts). The uploaded files
-// stay as they were.
+// heavy for a phone or a slow connection. So when a special card is saved in the workshop, lighter
+// versions of its videos are made, and the site shows those, to its maker and staff too
+// (`lightened` in design.ts). The uploaded files stay as they were.
 //
 // The server's own ffmpeg (4.4) does it: every function has it, see
 // https://cloud.google.com/functions/docs/reference/nodejs-system-packages
@@ -37,10 +37,9 @@ const WORTH = 0.9 // a version that is hardly smaller than the uploaded one isn'
 // A video or a GIF of a design that can be made lighter.
 interface Work { src: string; kind: keyof typeof SIZES; gif: boolean; sound: boolean }
 function worksOf({ layers, show }: Design): Work[] {
-  const works: Work[] = []
-  for (const l of layers) if (l.kind === 'picture' && l.video && !l.hidden) works.push({ src: l.src, kind: 'card', gif: false, sound: false })
+  const works = videosOn(layers).map((l): Work => ({ src: l.src, kind: 'card', gif: false, sound: false }))
   for (const clip of [show?.wide, show?.tall]) {
-    if (clip) works.push({ src: clip.src, kind: 'show', gif: !!clip.gif, sound: show!.heard && clip.sound && !clip.gif })
+    if (clip) works.push({ src: clip.src, kind: 'show', gif: !!clip.gif, sound: clip.sound && !clip.gif }) // kept though it isn't `heard`: that may change
   }
   return works
 }
@@ -83,7 +82,7 @@ function placeOf(src: string) {
 }
 
 async function lighten(work: Work, still: number): Promise<Light> {
-  const light: Light = { src: work.src }
+  const light: Light = { src: work.src, ...(work.kind === 'card' && { still }) }
   const { bucket, from, address } = placeOf(work.src)
   const target = (name: string) => from + LIGHT + name
   const folder = await mkdtemp(join(tmpdir(), 'light-'))
@@ -115,9 +114,10 @@ async function lighten(work: Work, still: number): Promise<Light> {
       if (made) light[name] = made
     }
     if (work.kind === 'card') {
-      const poster = await make(`${Math.round(still * 100)}.jpg`, 'image/jpeg', ['-ss', String(still), '-i', file, '-frames:v', '1', '-vf', scaled([CARD_W, CARD_H], false), '-q:v', '5', '-f', 'mjpeg'])
-        .catch(() => undefined) // the video may be shorter than that
-      if (poster) light.poster = poster
+      const poster = (from: string[]) => make(`${Math.round(still * 100)}.jpg`, 'image/jpeg', [...from, '-i', file, '-frames:v', '1', '-vf', scaled([CARD_W, CARD_H], false), '-q:v', '5', '-f', 'mjpeg'])
+        .catch(() => undefined)
+      const made = await poster(['-ss', String(still)]) ?? await poster(['-sseof', '-0.1']) // it may be shorter than that
+      if (made) light.poster = made
     }
   } finally {
     await rm(folder, { recursive: true, force: true })
@@ -125,34 +125,49 @@ async function lighten(work: Work, still: number): Promise<Light> {
   return light
 }
 
-/**
- * Makes one video of an approved special card lighter and writes that down in `light`, which calls
- * it again for the next one, until all are done. One that can't be made lighter is written down
- * too, and shown as it was uploaded.
- */
-export const lightenSpecial = onDocumentWritten(
-  { document: 'cardSpecials/{levelId}', region: CARDS_REGION, cpu: 2, memory: '2GiB', concurrency: 1, maxInstances: 2, timeoutSeconds: 540 },
-  async (event) => {
-    const ref = db.collection('cardSpecials').doc(event.params.levelId)
-    const read = (d: FirebaseFirestore.DocumentSnapshot) => {
-      const design = d.exists ? readDesign(JSON.parse(d.data()!.design)) : null
-      const done: Light[] = d.data()?.light ?? []
-      return { design, done, next: design ? worksOf(design).find((w) => !done.some((l) => l.src === w.src)) : undefined }
-    }
-    const { design, next } = read(await ref.get())
-    if (!design || !next) return
-    // When the storage fails instead, nothing is written down: scripts/lighten-cards.mjs tries again.
-    const light = await lighten(next, design.still).catch((e: unknown): Light => {
-      if (!(e instanceof Unreadable)) throw e
-      logger.error('A video could not be made lighter', event.params.levelId, next.src, e)
-      return { src: next.src }
-    })
-    await db.runTransaction(async (tx) => {
-      const now = read(await tx.get(ref))
-      if (now.next?.src === next.src) tx.update(ref, { light: [...now.done, light] })
-    })
-  },
-)
+type Found = FirebaseFirestore.DocumentSnapshot | undefined
+// What is done for a design and which video is next. `packs`: it is in packs, so its posters have
+// to be right; in the workshop `still` is moved too often for that.
+function read(d: Found, packs: boolean) {
+  const data = d?.data()
+  const design = typeof data?.design === 'string' ? readDesign(JSON.parse(data.design)) : null
+  const done: Light[] = data?.light ?? []
+  const isDone = (w: Work, l: Light) => l.src === w.src && (!packs || w.kind === 'show' || l.still === design!.still)
+  return { design, done, next: design ? worksOf(design).find((w) => !done.some((l) => isDone(w, l))) : undefined }
+}
+
+// Makes one video lighter and writes that down in `light`, which calls it again for the next one,
+// until all are done. One that can't be made lighter is written down too, and shown as it was
+// uploaded. What was made already isn't made again.
+async function lightenNext(ref: FirebaseFirestore.DocumentReference, packs: boolean) {
+  const { design, next } = read(await ref.get(), packs)
+  if (!design || !next) return
+  // When the storage fails instead, nothing is written down: scripts/lighten-cards.mjs tries again.
+  const light = await lighten(next, design.still).catch((e: unknown): Light => {
+    if (!(e instanceof Unreadable)) throw e
+    logger.error('A video could not be made lighter', ref.path, next.src, e)
+    return { src: next.src, ...(next.kind === 'card' && { still: design.still }) }
+  })
+  await db.runTransaction(async (tx) => {
+    const now = read(await tx.get(ref), packs)
+    if (now.next?.src === next.src) tx.update(ref, { light: [...now.done.filter((l) => l.src !== next.src), light] })
+  })
+}
+
+const MACHINE = { region: CARDS_REGION, cpu: 2, memory: '2GiB', concurrency: 1, timeoutSeconds: 540 } as const
+
+/** The videos of a special card in packs. Mostly they were made in the workshop already. */
+export const lightenSpecial = onDocumentWritten({ ...MACHINE, document: 'cardSpecials/{levelId}', maxInstances: 2 },
+  (event) => lightenNext(db.collection('cardSpecials').doc(event.params.levelId), true))
+
+/** The videos of a special card that is being made. */
+export const lightenDesign = onDocumentWritten({ ...MACHINE, document: 'cardDesigns/{id}', maxInstances: 4 }, async (event) => {
+  const [before, after] = [event.data?.before, event.data?.after]
+  const { next } = read(after, false)
+  // It is saved often, also while an earlier save is still at work on the same video.
+  const same = ['status', 'lightenAt'].every((k) => before?.data()?.[k] === after?.data()?.[k])
+  if (next && !(same && read(before, false).next?.src === next.src)) await lightenNext(after!.ref, false)
+})
 
 const MADE = '-h264.mp4'
 const SIDE = 1920 // pixels of the longer side, as the site allows

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { CARD_TYPES, RARITIES, cardKey, cardPoints, exactChance, hasSpecialCard, likelihood, sellValue, typeMultiplier, type CardId, type CardSettings, type CopyRef, type PoolCard } from './rules'
 import { levelMatches } from '../ltcl/ltclLevels'
 import { asShown, hasCopy, hasSigned, isVintage, partingOrder, plainOf, poolOf, setFavorite, shownCopy, typeSets, type CardLevel, type Stack } from './data'
@@ -7,6 +7,7 @@ import { Button, Select, Stepper, inputCls, panelCls } from './ui'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 import FilterList from './FilterList'
+import Paged from './Paged'
 import SellPicked from './SellPicked'
 import SignedWindow from './SignedWindow'
 import { SignedTag } from './Marks'
@@ -23,8 +24,6 @@ interface Tile {
   others: number // further owned versions of the level
   autograph?: string // of a signed card that isn't owned: the id of its autograph
 }
-
-const PAGE = 30 // tiles shown at first; scrolling down adds as many again
 
 const SIGNED = 'signed' // the filter for cards with an autograph, which stands among the types
 
@@ -258,19 +257,7 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
     { id: SIGNED, name: txt.signed, colours: SIGNED_COLOURS },
   ].map((o) => ({ ...o, count: tilesOf(rarities, types.includes(o.id) ? types : [...types, o.id]).length })), [tilesOf, rarities, types])
 
-  // Every version of every level is thousands of cards: only as many as are scrolled to are on the page.
   const view = JSON.stringify([search, show, group, sort, rarities, types, picking])
-  const [shown, setShown] = useState({ view, n: PAGE })
-  const limit = shown.view === view ? shown.n : PAGE
-  const more = tiles.length > limit
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!more || !end.current) return
-    const sight = new IntersectionObserver(([e]) => { if (e.isIntersecting) setShown({ view, n: limit + PAGE }) }, { rootMargin: '800px' })
-    sight.observe(end.current)
-    return () => sight.disconnect()
-  }, [more, limit, view])
-
   const nothingYet = ![...levels.values()].some((l) => l.rarity)
   const opened = open && levels.get(open.levelId)
   const autograph = open?.autograph && opened ? opened.autographs[open.autograph] : undefined
@@ -310,8 +297,8 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
         {tiles.length === 0 ? (
           <p className="text-neutral-500 text-center py-16 grow">{nothingYet ? txt.noCards : txt.nothing}</p>
         ) : (
-          <div className="grow min-w-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
-            {tiles.slice(0, limit).map((tile) => picking && tile.stack ? (
+          <Paged items={tiles} view={view} className="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            {(tile) => picking && tile.stack ? (
               <PickTile
                 key={tile.key} stack={tile.stack} level={tile.level} n={picked.filter((p) => p.key === tile.key).length}
                 onToggle={(s, n) => (n ? onPick(picked.filter((p) => p.key !== s.key)) : pickOne(s))}
@@ -344,9 +331,8 @@ export default function CardBrowser({ levels, stacks, settings, ownerUid, delete
                 </button>
                 {tile.stack && <FavoriteStar stack={tile.stack} ownerUid={ownerUid} onError={setError} />}
               </div>
-            ))}
-            {more && <div ref={end} className="col-span-full h-px" />}
-          </div>
+            )}
+          </Paged>
         )}
       </div>
 

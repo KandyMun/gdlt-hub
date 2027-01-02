@@ -1,4 +1,5 @@
 import { action, uploadCardMedia } from '../data'
+import { keepFile } from './files'
 
 const convert = action<{ src: string }, { src: string }>('convertCardVideo', 300)
 
@@ -19,10 +20,13 @@ const isH265 = async (file: File) => {
 // server first, which gives it back as H.264 (functions/src/cards/lighten.ts). `send` uploads what
 // is to be used, or only gives its address when it is there already.
 export async function playable(file: File, uid: string, onConvert?: () => void): Promise<{ file: File; send: () => Promise<string> }> {
-  if (!await isH265(file)) return { file, send: () => uploadCardMedia(file, uid, true) }
+  if (!await isH265(file)) {
+    return { file, send: async () => { const src = await uploadCardMedia(file, uid, true); keepFile(src, file); return src } }
+  }
   onConvert?.()
   const { src } = await convert({ src: await uploadCardMedia(file, uid, true) })
   const made = await fetch(src).then((answer) => (answer.ok ? answer.blob() : null)).catch(() => null)
   if (!made) throw new Error('no-convert')
+  keepFile(src, made)
   return { file: new File([made], file.name, { type: 'video/mp4' }), send: async () => src }
 }

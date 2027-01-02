@@ -6,21 +6,61 @@ const files = new Map<string, Promise<Blob | null>>()
 const wholes = new Map<string, Promise<string | null>>()
 const addresses = new Map<string, Promise<string>>()
 
+// Those that will only be needed later wait here: one at a time, and only while nothing that is
+// needed now is downloading. Asked for again without `later`, such a file begins at once.
+// The pictures of cards are needed now too: next to a large file a small one may take many seconds.
+const waiting = new Map<string, () => void>()
+let busy = 0
+const SOON = 100 // ms: what the page needs now has asked by then
+const LATEST = 5000 // ms to wait for pictures: some never come
+const pictures = new Set<HTMLImageElement>() // those that aren't on the page
+export const isNeeded = (picture: HTMLImageElement) => { pictures.add(picture) }
+function picturesCome() {
+  for (const p of pictures) if (p.complete) pictures.delete(p)
+  return pictures.size > 0 || [...document.querySelectorAll<HTMLImageElement>('.gc img')].some((p) => !p.complete)
+}
+function goOn(since = performance.now()) {
+  setTimeout(() => {
+    const [next] = waiting.keys()
+    if (next === undefined || busy) return
+    if (picturesCome() && performance.now() - since < LATEST) goOn(since)
+    else begin(next)
+  }, SOON)
+}
+function begin(src: string) {
+  const start = waiting.get(src)
+  waiting.delete(src)
+  start?.()
+}
+
 // Null when the storage doesn't let the page read it (the CORS setting in README.md).
-export function fileOf(src: string): Promise<Blob | null> {
+export function fileOf(src: string, later = false): Promise<Blob | null> {
   let file = files.get(src)
   if (!file) {
-    file = fetch(src).then((answer) => (answer.ok ? answer.blob() : null)).catch(() => null)
-    file.then((blob) => { if (!blob) files.delete(src) })
+    file = new Promise<void>((start) => { waiting.set(src, start) }).then(() => {
+      busy++
+      return fetch(src, { priority: 'low' }).then((answer) => (answer.ok ? answer.blob() : null)).catch(() => null)
+    })
+    file.then((blob) => {
+      busy--
+      if (!blob) files.delete(src)
+      goOn()
+    })
     files.set(src, file)
   }
+  if (later) goOn()
+  else begin(src)
   return file
 }
 
-export function wholeOf(src: string): Promise<string | null> {
+// One that was just uploaded from here doesn't have to be downloaded.
+export const keepFile = (src: string, file: Blob) => { files.set(src, Promise.resolve(file)) }
+
+export function wholeOf(src: string, later = false): Promise<string | null> {
   let whole = wholes.get(src)
+  if (whole && !later) begin(src)
   if (!whole) {
-    whole = fileOf(src).then((file) => file && URL.createObjectURL(file))
+    whole = fileOf(src, later).then((found) => found && URL.createObjectURL(found))
     whole.then((address) => { if (!address) wholes.delete(src) })
     wholes.set(src, whole)
   }
@@ -29,10 +69,11 @@ export function wholeOf(src: string): Promise<string | null> {
 
 // An address at which a video plays without having to download anything more. When the page can't
 // read the file, one video downloads it, and the others take it from what the browser has kept.
-export function addressOf(src: string): Promise<string> {
+export function addressOf(src: string, later = false): Promise<string> {
   let address = addresses.get(src)
+  if (address && !later) begin(src)
   if (!address) {
-    address = wholeOf(src).then((whole) => whole ?? downloaded(src).then(() => src))
+    address = wholeOf(src, later).then((found) => found ?? downloaded(src).then(() => src))
     addresses.set(src, address)
   }
   return address
@@ -57,13 +98,13 @@ const downloaded = (src: string) => new Promise<void>((done) => {
 })
 
 // The same for a part of the page; null while it is downloading, and when there is nothing to.
-export function useAddress(src: string | null): string | null {
+export function useAddress(src: string | null, later = false): string | null {
   const [found, setFound] = useState<{ src: string; address: string }>()
   useEffect(() => {
     if (!src) return
     let wanted = true
-    addressOf(src).then((address) => { if (wanted) setFound({ src, address }) })
+    addressOf(src, later).then((address) => { if (wanted) setFound({ src, address }) })
     return () => { wanted = false }
-  }, [src])
+  }, [src, later])
   return found?.src === src ? found.address : null
 }

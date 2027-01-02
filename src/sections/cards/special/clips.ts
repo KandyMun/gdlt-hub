@@ -1,7 +1,7 @@
 import { trackTime } from '../../../shared/sounds/sounds'
 import { addressOf, fileOf, wholeOf } from './files'
 import { has, playable } from './playable'
-import { isLight, SHOW_SECONDS, type Clip, type Design, type Show, type Sound } from './design'
+import { SHOW_SECONDS, videosOn, type Clip, type Design, type Show, type Sound } from './design'
 
 // Videos and GIFs over the whole screen that makers give to their special cards. They are stored
 // as plain files and go straight from the storage to the browser, never through a function.
@@ -90,9 +90,6 @@ export const hasSound = (clip: Clip | null | undefined) => !!clip && clip.sound 
 export const filmHasSound = (show: Show | null) => hasSound(show?.wide) || hasSound(show?.tall)
 const isHeard = (show: Show, clip: Clip) => show.heard && hasSound(clip)
 
-// Whether it is read whole before it begins: for its sound, and the server's light versions always.
-const isWhole = (show: Show, clip: Clip) => isHeard(show, clip) || isLight(clip.src)
-
 // The sound of the video, if that is what the maker chose. It is played as any other sound of a
 // card and the video itself stays silent, because phones let a page start only silent videos.
 export async function soundOfClip(show: Show, clip: Clip): Promise<Sound | null> {
@@ -105,47 +102,28 @@ export async function soundOfClip(show: Show, clip: Clip): Promise<Sound | null>
 interface Video { video: HTMLVideoElement; ready: Promise<unknown> }
 const videos = new Map<string, Video>()
 
-export function prepareClip(show: Show, clip: Clip) {
-  if (clip.gif) fileOf(clip.src)
-  else videoOf(clip.src, isWhole(show, clip))
+export function prepareClip(clip: Clip) {
+  if (clip.gif) fileOf(clip.src, true)
+  else videoOf(clip.src, true)
 }
 
 // The videos on a special card itself, so that they are there when it comes out.
-const AHEAD = 4 // as many are kept
-const ahead = new Map<string, HTMLVideoElement>()
 export function prepareFace(design: Design) {
-  for (const l of design.layers) {
-    if (l.kind !== 'picture' || !l.video || l.hidden || ahead.has(l.src)) continue
-    if (isLight(l.src)) { addressOf(l.src); continue }
-    const video = document.createElement('video')
-    video.muted = true
-    video.preload = 'auto'
-    video.src = l.src
-    ahead.set(l.src, video)
-    if (ahead.size <= AHEAD) continue
-    const [oldest, left] = [...ahead][0]
-    left.removeAttribute('src')
-    left.load()
-    ahead.delete(oldest)
-  }
+  for (const l of videosOn(design.layers)) addressOf(l.src, true)
 }
 
-const keyOf = (src: string, whole: boolean) => `${whole} ${src}`
-
-// `whole`: the file is read at once, for both the picture and the sound. Otherwise the browser
-// reads it as it plays.
-function videoOf(src: string, whole: boolean): Video {
-  const key = keyOf(src, whole)
-  let made = videos.get(key)
+// The file is read whole, once for the picture, the sound and every other place that shows it.
+function videoOf(src: string, later = false): Video {
+  const whole = wholeOf(src, later)
+  let made = videos.get(src)
   if (!made) {
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
     video.preload = 'auto'
-    video.addEventListener('error', () => videos.delete(key))
-    if (!whole) video.src = src
-    made = { video, ready: whole ? wholeOf(src).then((address) => { video.src = address ?? src }) : Promise.resolve() }
-    videos.set(key, made)
+    video.addEventListener('error', () => videos.delete(src))
+    made = { video, ready: whole.then((address) => { video.src = address ?? src }) }
+    videos.set(src, made)
   }
   return made
 }
@@ -154,8 +132,8 @@ function videoOf(src: string, whole: boolean): Video {
 // takes: null when it can't be played, or not in `wait` seconds. `go` plays it.
 export interface Film { start: (place: HTMLElement, wait: number) => Promise<number | null>; go: () => void; stop: () => void }
 
-export function openClip(show: Show, clip: Clip): Film {
-  const film = clip.gif ? gifFilm(clip) : videoFilm(clip, isWhole(show, clip))
+export function openClip(clip: Clip): Film {
+  const film = clip.gif ? gifFilm(clip) : videoFilm(clip)
   let stopped = false
   const stop = () => {
     if (!stopped) film.stop()
@@ -200,13 +178,13 @@ function keepTogether(video: HTMLVideoElement): () => void {
 }
 
 // Some phones refuse to play when they save power.
-function videoFilm(clip: Clip, whole: boolean) {
+function videoFilm(clip: Clip) {
   let leave = () => {}
-  const { video, ready } = videoOf(clip.src, whole)
-  videos.delete(keyOf(clip.src, whole))
+  const { video, ready } = videoOf(clip.src)
+  videos.delete(clip.src)
   return {
     async play(place: HTMLElement, stopped: () => boolean) {
-      if (whole) await ready
+      await ready
       if (stopped() || video.error) return null
       put(video, clip, place)
       await video.play()

@@ -13,7 +13,7 @@ import Approver from './Approver'
 import AutographEditor, { AutographView } from './AutographEditor'
 import { codesOf } from './design'
 import DesignEditor from './DesignEditor'
-import { deleteDesign, isUsed, namesOn, namesWait, useDesign, worksOn } from './designs'
+import { deleteDesign, isUsed, namesOn, namesWait, shownDesign, useDesign, worksOn } from './designs'
 import { KindBadge } from './KindLabel'
 import { usedText } from './kinds'
 import People from './People'
@@ -56,6 +56,7 @@ export default function DesignPage() {
   // Someone else's code that staff haven't approved runs only when asked to.
   const shadersOn = own || saved.status === 'approved' || ran === saved.updatedAt
   const hasShaders = saved.design?.layers.some((l) => !l.hidden && codesOf(l).some(([, code]) => code.trim()))
+  const shown = saved.design && shownDesign(saved, saved.design)
   const rarity = look || level.rarity || 'common'
   const signing = !!saved.autograph && edits && !used && saved.status !== 'approved'
   // An editor has it among its settings.
@@ -115,7 +116,7 @@ export default function DesignPage() {
         signing ? <AutographEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <AutographView level={level} autograph={saved.autograph} rarity={rarity} />
       ) : saved.pictures ? (
         edits ? <PicturesEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <PicturesView level={level} pictures={saved.pictures} rarity={rarity} />
-      ) : edits ? <DesignEditor key={saved.id} own={own} saved={saved} level={level} rarity={rarity} /> : (
+      ) : edits || !shown ? <DesignEditor key={saved.id} own={own} saved={saved} level={level} rarity={rarity} /> : (
         <div className="mx-auto w-full" style={{ maxWidth: 'min(34rem, calc(85dvh * 660 / 924))' }}>
           {hasShaders && !shadersOn && (
             <div className="flex flex-wrap items-center gap-3 mb-3">
@@ -126,13 +127,13 @@ export default function DesignPage() {
           <ShadersOn value={shadersOn}>
             <section className={`${panelCls} flex flex-col gap-3 mb-4`}>
               <h2 className="text-white font-semibold text-sm">{wtxt.film}</h2>
-              {saved.design.show && <ShowFrames show={saved.design.show} />}
+              {shown.show && <ShowFrames show={shown.show} />}
               {saved.design.show && filmHasSound(saved.design.show) && <p className="text-neutral-400 text-sm">{wtxt.heard}: <span className="text-neutral-200">{saved.design.show.heard ? wtxt.heardFilm : wtxt.heardTrack}</span></p>}
               <p className="text-neutral-400 text-sm">{wtxt.aura}: <span className="text-neutral-200">{wtxt.auras[saved.design.aura.kind]}</span></p>
               <p className="text-neutral-400 text-sm">{wtxt.showTitle}: <span className="text-neutral-200">{saved.design.title.text.trim() || wtxt.titleNone}</span></p>
-              <PlayShow design={saved.design} level={level} rarity={rarity} />
+              <PlayShow design={shown} level={level} rarity={rarity} />
             </section>
-            <CardView card={{ levelId: level.levelId, rarity, types: ['special'] }} copyId="7K3F-9QXM-2B8D" level={level} design={saved.design} playing />
+            <CardView card={{ levelId: level.levelId, rarity, types: ['special'] }} copyId="7K3F-9QXM-2B8D" level={level} design={shown} playing />
           </ShadersOn>
         </div>
       )}

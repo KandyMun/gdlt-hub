@@ -7,7 +7,7 @@ const LONGEST_WAIT = 15_000 // ms
 
 // `instead` is shown until the video has a picture, and when it can't be loaded. `poster` is its
 // picture at the `still` second, if there is one: then the video itself isn't loaded before it has
-// to move. The server's light versions are downloaded whole first, so they never stop on the way.
+// to move. What moves is downloaded whole first, so that it never stops on the way.
 export default function Video({ src, running, still, style, instead, poster }: {
   src: string
   running: boolean
@@ -21,10 +21,10 @@ export default function Video({ src, running, still, style, instead, poster }: {
   const inShow = useContext(InShow) !== null // there it is seen from its beginning
   const [loaded, setLoaded] = useState('')
   const [wanted, setWanted] = useState('')
-  if (wanted !== src && (running || inShow || !poster)) setWanted(src)
-  const light = isLight(src)
-  const whole = useAddress(light && wanted === src ? src : null)
-  const address = light ? whole : wanted === src ? src : null
+  // One that only stands still is taken whole if it is light. Of an uploaded one the browser takes a part.
+  if (wanted !== src && (running || inShow || (!poster && isLight(src)))) setWanted(src)
+  const whole = useAddress(wanted === src ? src : null)
+  const address = wanted === src ? whole : poster ? null : src
   useEffect(() => {
     const video = ref.current
     if (!video) return
@@ -65,11 +65,11 @@ export default function Video({ src, running, still, style, instead, poster }: {
   }, [running, held, inShow, still, address])
   return (
     <>
-      {loaded !== src && (poster ? <img src={poster} alt="" draggable={false} className="sp-fill" style={style} /> : instead)}
+      {(!address || loaded !== address) && (poster ? <img src={poster} alt="" draggable={false} className="sp-fill" style={style} /> : instead)}
       {address ? (
         <video
           ref={ref} src={inShow ? address : `${address}#t=${still}`} muted loop playsInline preload={running ? 'auto' : 'metadata'}
-          className="sp-fill" style={style} onLoadedData={() => setLoaded(src)}
+          className="sp-fill" style={style} onLoadedData={() => setLoaded(address)}
         />
       ) : wanted === src && <i hidden data-coming="" /> /* the show of the card waits for it */}
     </>

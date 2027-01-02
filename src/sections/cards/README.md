@@ -43,6 +43,7 @@ The browser only asks and shows the result.
 | change which cards that aren't owned a collection shows | `notOwned` in `CardBrowser.tsx`; the sets of types: `typeSets` in `data.ts` |
 | change when the pictures and videos on a card move | `special/moving.ts`; animated pictures (GIF): `special/Picture.tsx` |
 | change the filters of a collection | `CardBrowser.tsx`; the lists of rarities and types: `FilterList.tsx` |
+| change how many cards are on a page of a collection or the card search | `PAGE` in `Paged.tsx`; how many go in a row: where `Paged` is used |
 | change the page with the rarest cards and the search for owners | `RarestPage.tsx`; how many are listed and how often it is worked out: `functions/src/cards/rarest.ts` |
 | change the trade button on a profile | `OfferTrade.tsx`, placed in `profile/ProfilePage.tsx` |
 | change picking cards to sell in the collection | `SellPicked.tsx` (the bar), `PickTile` in `CardBrowser.tsx` (a card) |
@@ -155,13 +156,14 @@ autograph, `readSound` in `design.ts`), sent in and approved together with the r
 when the card is drawn (`packs/ownSounds.ts`). How long it may be: `SOUND_SECONDS`; how big:
 `SOUND_MAX` in `data.ts` and `storage.rules`.
 
-Once a special card is approved, the server makes lighter versions of its videos and of its GIF over
-the whole screen (`lightenSpecial` in `functions/src/cards/lighten.ts`, sizes at the top; `light` in
-`cardSpecials`): a normal one, a small one for slow connections (`special/connection.ts`) and a still
-picture of a video on the card. `loadSpecial` puts them in place of the uploaded ones (`lightened` in
-`design.ts`); the workshop shows the uploaded ones. Each is downloaded whole and once for the whole page
-(`special/files.ts`), and a card shows the still picture until then. Cards approved before that, and the
-CORS setting below: `node scripts/lighten-cards.mjs --run`.
+When a special card is saved in the workshop, the server makes lighter versions of its videos and of its
+GIF over the whole screen (`lightenDesign` in `functions/src/cards/lighten.ts`, sizes at the top; `light` in
+`cardDesigns`): a normal one, a small one for slow connections (`special/connection.ts`) and a still
+picture of a video on the card. Approving it copies `light` to `cardSpecials`, where `lightenSpecial` makes
+what is still missing. The workshop (`shownDesign`) and packs (`loadSpecial`) show them in place of the
+uploaded ones (`lightened` in `design.ts`), and an uploaded one only until its versions are made. What moves is
+downloaded whole and once for the whole page (`special/files.ts`), and a card shows the still picture until
+then. Works saved before that, and the CORS setting below: `node scripts/lighten-cards.mjs --run`.
 
 A special card can also have a video or a GIF over the whole screen for when it is drawn (`show` in the
 design, `readShow` in `design.ts`, `special/clips.ts`): one for lying screens, one for standing
@@ -176,7 +178,7 @@ server when it is uploaded, on a card too (`special/playable.ts`, `convertCardVi
 is measured when it is uploaded and kept in the design (`gif`), because browsers don't tell.
 The maker chooses between the video's own sound (`heard`) and the card's track. The video element
 is always silent: its sound is played from the same file as any other track, because phones let a
-page start only silent videos. Such a file is read whole before it starts.
+page start only silent videos.
 
 `Marks.tsx` draws pictures and videos lying on top of any card, and `special/Arrange.tsx` with `whole`
 moves, turns and scales one. Neither knows about autographs, so stickers can use them too.

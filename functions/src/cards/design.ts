@@ -328,10 +328,17 @@ export function readDesign(raw: unknown, allowed: (address: string) => boolean =
   return { ...read(DESIGN, raw), layers, sound, show, aura: readAura(raw.aura), title: readTitle(raw.title) } as Design
 }
 
-// Lighter versions of a video of an approved design, made by the server (lighten.ts) and kept beside
+// The layers with a video that can be seen: by themselves, or only through a shader.
+export function videosOn(layers: Layer[]): LayerOf<'picture'>[] {
+  const used = new Set(layers.flatMap((l) => (!l.hidden && (l.kind === 'shader' || l.kind === 'frame') && l.code.trim() ? [l.picture, l.picture2] : [])))
+  return layers.filter((l): l is LayerOf<'picture'> => l.kind === 'picture' && l.video && (!l.hidden || used.has(l.id)))
+}
+
+// Lighter versions of a video of a design, made by the server (lighten.ts) and kept beside
 // the design. What is missing couldn't be made, or wasn't any smaller.
 export interface Light {
   src: string // the uploaded one
+  still?: number // the second that the poster was made for
   normal?: string
   small?: string // for slow connections
   poster?: string // of a video on the card: what it shows when it stands still
@@ -348,7 +355,7 @@ export function lightened(design: Design, lights: Light[], slow: boolean): Desig
   const pick = (src: string) => {
     const light = lights.find((l) => l.src === src)
     const now = (slow && light?.small) || light?.normal || light?.small || src
-    if (light?.poster) posters[now] = light.poster
+    if (light?.poster && (light.still ?? design.still) === design.still) posters[now] = light.poster
     return now
   }
   const clip = (c: Clip | null) => {

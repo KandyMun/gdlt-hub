@@ -25,7 +25,7 @@ export function prepareOwn(cards: Shown[]) {
     loadSpecial(shown.level).then(async (design) => {
       if (design) prepareFace(design)
       const clip = design?.show && clipFor(design.show, screenIsTall())
-      if (clip) prepareClip(design.show!, clip)
+      if (clip) prepareClip(clip)
       load((clip && await soundOfClip(design.show!, clip)) || (design?.sound ?? null))
     }, () => {})
   }

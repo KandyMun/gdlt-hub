@@ -2,7 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { CARDS_REGION, hasSpecialCard } from './rules'
-import { DESIGN_MAX, PICTURES, RUN_MAX, maySign, readAutograph, readDesign, readPictures } from './design'
+import { DESIGN_MAX, PICTURES, RUN_MAX, maySign, readAutograph, readDesign, readPictures, type Light } from './design'
 import { namesOf } from './names'
 import { cardRef, getCaller, refuse, type Caller } from './store'
 
@@ -45,6 +45,7 @@ const peopleOf = (d: Saved): Person[] => d?.people ?? []
 const setPeople = (people: Person[]) => ({ people, peopleUids: people.map((p) => p.uid) })
 const worksOn = (d: Saved, caller: Caller) => d?.authorUid === caller.uid || peopleOf(d).some((p) => p.uid === caller.uid)
 const othersOf = (d: Saved) => peopleOf(d).map((p) => p.username) // as they are named on the card
+const lightOf = (d: Saved): Light[] => d?.light ?? [] // lighter versions of its videos (lighten.ts)
 const inviteRef = (id: string, uid: string) => db.collection('notifications').doc(`design-${id}-${uid}`)
 
 /**
@@ -118,6 +119,7 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
       approvedBy: old.data()?.approvedBy ?? null, // of the version in packs
       levelId,
       ...made,
+      light: lightOf(old.data()).filter((l) => typeof made.design === 'string' && made.design.includes(l.src)),
       status,
       note: submit ? null : old.data()?.note ?? null,
       createdAt: old.data()?.createdAt ?? now,
@@ -193,7 +195,7 @@ export const reviewCardDesign = onCall({ region: CARDS_REGION }, async (request)
         }, { merge: true })
       } else {
         tx.set(cardRef(d.levelId), { levelId: d.levelId, special: by }, { merge: true })
-        tx.set(specialRef(d.levelId), { ...by, design: d.design, at: Date.now() })
+        tx.set(specialRef(d.levelId), { ...by, design: d.design, light: lightOf(d), at: Date.now() })
       }
     }
   })

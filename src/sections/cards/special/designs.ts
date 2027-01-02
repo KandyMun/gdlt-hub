@@ -10,7 +10,7 @@ import { isSlow } from './connection'
 export type DesignStatus = 'draft' | 'submitted' | 'returned' | 'approved'
 
 export type SavedDesign = SavedSpecial | SavedPictures | SavedAutograph
-export interface SavedSpecial extends Saved { kind: 'special'; design: Design; pictures?: undefined; autograph?: undefined }
+export interface SavedSpecial extends Saved { kind: 'special'; design: Design; light?: Light[]; pictures?: undefined; autograph?: undefined }
 export interface SavedPictures extends Saved { kind: 'pictures'; pictures: Pictures; design?: undefined; autograph?: undefined }
 export interface SavedAutograph extends Saved { kind: 'autograph'; autograph: AutographDraft; design?: undefined; pictures?: undefined }
 interface Saved {
@@ -26,6 +26,15 @@ interface Saved {
   approvedBy?: { uid: string; username: string } | null // who let it into packs the last time
   reviewedBy?: string // uid of the last of staff who answered it
 }
+
+// A design as it is shown: with the lighter versions of its videos, as far as the server has made
+// them. Which ones, for a fast or a slow connection, stays the same while the page is open.
+const slow = new Map<string, boolean>()
+export function shownDesign({ id, light = [] }: SavedSpecial, design: Design): Design {
+  if (!slow.has(id)) slow.set(id, isSlow())
+  return lightened(design, light, slow.get(id)!)
+}
+
 export const worksOn = (d: SavedDesign, uid: string | undefined) => d.authorUid === uid || d.people.some((p) => p.uid === uid)
 export const namesOn = (d: SavedDesign) => [d.authorName, ...d.people.map((p) => p.username)]
 

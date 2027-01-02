@@ -1,6 +1,6 @@
 import { createContext } from 'react'
-import { CARD_H, CARD_W, isLight, solidOf } from './design'
-import { addressOf } from './files'
+import { CARD_H, CARD_W, solidOf } from './design'
+import { addressOf, isNeeded } from './files'
 
 // Draws the shaders of special cards. A shader is a small program for the graphics card that
 // works out the colour of every point. It only gets the pictures and numbers listed here and
@@ -8,7 +8,8 @@ import { addressOf } from './files'
 //
 // Browsers allow only a few such drawings on a page, so one hidden canvas draws them all in
 // turn and each gets a copy (HoloLight.tsx does the same with a canvas of its own: a shader
-// that breaks this one doesn't touch the holographic cards).
+// that breaks this one doesn't touch the holographic cards). Copying takes the longest, so the few
+// drawings of a card shown by itself are made straight on their own canvases (`openOn`).
 
 export type Source = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement
 
@@ -52,6 +53,7 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
     el.onloadeddata = el.onseeked = () => { lastFrame.set(el, 0); onLoad() }
     watchFrames(el)
   } else {
+    isNeeded(el)
     // YouTube answers with a tiny grey picture when a video has no large one.
     el.onload = () => { if (el.naturalWidth > 120 || !next()) onLoad() }
   }
@@ -59,7 +61,7 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
   function next(): boolean {
     if (at >= addresses.length) return false
     const address = addresses[at++]
-    if (video && isLight(address)) addressOf(address).then((a) => { if (!closed.has(el)) el.src = a === address ? forShader(a) : a })
+    if (video) addressOf(address).then((a) => { if (!closed.has(el)) el.src = a === address ? forShader(a) : a })
     else el.src = forShader(address)
     return true
   }
@@ -194,6 +196,7 @@ interface Studio {
   programs: Map<string, Ready | Problem[]>
   textures: Map<Source, { texture: WebGLTexture; flipped: boolean }>
   sheets: Map<string, Sheet[]> // by size, for `paintAll`
+  end?: WebGLSync | null
 }
 interface Sheet { texture: WebGLTexture; buffer: WebGLFramebuffer }
 
@@ -202,7 +205,14 @@ const SHEETS_MAX = 8
 const LOSSES_MAX = 3 // after the graphics card gave up this many times, shaders stay off
 
 let studio: Studio | null | undefined
-const untried = new Set<string>() // checked for mistakes, but not drawn yet
+const own = new Map<HTMLCanvasElement, Studio>()
+const OWN_MAX = 8 // browsers allow 16 on a page, some phones fewer
+// What is drawn on: a canvas that gets a copy, or one of `own`.
+export type Target = CanvasRenderingContext2D | HTMLCanvasElement
+const isOwn = (to: Target) => to instanceof HTMLCanvasElement
+export const canvasOf = (to: Target) => (isOwn(to) ? to : to.canvas)
+const studioOf = (to: Target) => (isOwn(to) ? own.get(to) ?? null : open())
+const proven = new Set<string>() // drawn here before, on any canvas, without trouble
 let losses = 0
 let current = '' // the code drawn last
 let paintedAt = 0
@@ -211,6 +221,8 @@ const blocked = new Set<string>() // made the graphics card give up
 
 // False around cards whose shaders shouldn't run: the ones nobody has looked at yet.
 export const ShadersOn = createContext(true)
+// True in a card that is shown by itself: its drawings are made without copying.
+export const Alone = createContext(false)
 // Told whenever a shader layer has drawn itself: an effect on it has to draw again.
 export const Painted = createContext<(() => void) | undefined>(undefined)
 
@@ -239,20 +251,43 @@ function tries(change?: (all: Record<string, number>) => void): Record<string, n
 
 function open(): Studio | null {
   if (studio !== undefined) return studio
-  if (losses >= LOSSES_MAX) return (studio = null)
-  const canvas = document.createElement('canvas')
+  return (studio = start(document.createElement('canvas'), () => { studio = undefined }))
+}
+
+// Lets the graphics card draw straight on a canvas of the page. False when it can't.
+export function openOn(canvas: HTMLCanvasElement): boolean {
+  clearTimeout(closing.get(canvas))
+  if (own.has(canvas)) return true
+  const made = own.size < OWN_MAX ? start(canvas, () => { own.delete(canvas) }) : null
+  if (made) own.set(canvas, made)
+  return !!made
+}
+// A little later, because the same one is often opened again at once.
+const closing = new WeakMap<HTMLCanvasElement, ReturnType<typeof setTimeout>>()
+export function closeOn(canvas: HTMLCanvasElement) {
+  closing.set(canvas, setTimeout(() => {
+    const s = own.get(canvas)
+    own.delete(canvas)
+    s?.gl.getExtension('WEBGL_lose_context')?.loseContext() // otherwise it counts until the browser cleans up
+  }))
+}
+
+function start(canvas: HTMLCanvasElement, onLost: () => void): Studio | null {
+  if (losses >= LOSSES_MAX) return null
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false })
-  if (!gl) return (studio = null)
+  if (!gl || gl.isContextLost()) return null
+  const made: Studio = { gl, canvas, programs: new Map(), textures: new Map(), sheets: new Map() }
   canvas.addEventListener('webglcontextlost', () => {
+    if (studio !== made && own.get(canvas) !== made) return // closed
     // Long after the last drawing it wasn't the shader's fault: the computer slept, for example.
     if (performance.now() - paintedAt < 10_000) {
       losses++
       blocked.add(current)
     }
-    studio = undefined
+    onLost()
   })
   gl.bindVertexArray(gl.createVertexArray())
-  return (studio = { gl, canvas, programs: new Map(), textures: new Map(), sheets: new Map() })
+  return made
 }
 
 function compile({ gl }: Studio, code: string): Ready | Problem[] {
@@ -357,11 +392,13 @@ function sheetsOf({ gl, sheets }: Studio, width: number, height: number): Sheet[
 }
 
 // The hidden canvas only grows: changing its size is slow.
-function makeRoom({ canvas }: Studio, width: number, height: number) {
+function makeRoom(to: Target, { canvas }: Studio, width: number, height: number) {
+  if (isOwn(to)) return
   if (canvas.width < width) canvas.width = width
   if (canvas.height < height) canvas.height = height
 }
-function copyTo(pen: CanvasRenderingContext2D, { gl, canvas }: Studio): boolean {
+function copyTo(pen: Target, { gl, canvas }: Studio): boolean {
+  if (isOwn(pen)) return !gl.isContextLost()
   const { width, height } = pen.canvas
   pen.globalCompositeOperation = 'copy'
   pen.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, width, height)
@@ -370,11 +407,11 @@ function copyTo(pen: CanvasRenderingContext2D, { gl, canvas }: Studio): boolean 
 
 // Draws one frame over the whole canvas of `pen`. False when that isn't possible: the code has
 // a mistake, or this device can't draw shaders.
-export function paint(pen: CanvasRenderingContext2D, p: Painting): boolean {
-  const s = open()
+export function paint(pen: Target, p: Painting): boolean {
+  const s = studioOf(pen)
   if (!s || s.gl.isContextLost()) return false
-  const { width, height } = pen.canvas
-  makeRoom(s, width, height)
+  const { width, height } = canvasOf(pen)
+  makeRoom(pen, s, width, height)
   s.gl.bindFramebuffer(s.gl.FRAMEBUFFER, null)
   return draw(s, p, width, height) && copyTo(pen, s)
 }
@@ -382,13 +419,13 @@ export function paint(pen: CanvasRenderingContext2D, p: Painting): boolean {
 // The same for several, each of which gets as its first picture what the one before it drew.
 // One that can't be drawn is left out. Tells which ones were drawn. All of it stays on the
 // graphics card until the end, because getting a picture out of it is what takes the longest.
-export function paintAll(pen: CanvasRenderingContext2D, all: Painting[]): boolean[] {
+export function paintAll(pen: Target, all: Painting[]): boolean[] {
   if (all.length === 1) return [paint(pen, all[0])]
-  const s = open()
+  const s = studioOf(pen)
   if (!s || s.gl.isContextLost()) return all.map(() => false)
   const { gl } = s
-  const { width, height } = pen.canvas
-  makeRoom(s, width, height)
+  const { width, height } = canvasOf(pen)
+  makeRoom(pen, s, width, height)
   const [to, from] = sheetsOf(s, width, height)
   const move = (target: WebGLFramebuffer | null, turned: boolean) => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.buffer)
@@ -411,7 +448,7 @@ export function paintAll(pen: CanvasRenderingContext2D, all: Painting[]): boolea
 // Draws where the graphics card was told to. `before`: used as the first picture.
 function draw(s: Studio, p: Painting, width: number, height: number, before?: WebGLTexture): boolean {
   if (blocked.has(p.code)) return false
-  const first = !s.programs.has(p.code) || untried.has(p.code)
+  const first = !proven.has(p.code)
   const name = first ? nameOf(p.code) : ''
   if (first && name in tries()) {
     blocked.add(p.code)
@@ -423,7 +460,6 @@ function draw(s: Studio, p: Painting, width: number, height: number, before?: We
   const found = ready(s, p.code)
   if (!('program' in found)) {
     if (first) tries((all) => { delete all[name] })
-    untried.delete(p.code)
     return false
   }
   const { gl } = s
@@ -466,12 +502,12 @@ function draw(s: Studio, p: Painting, width: number, height: number, before?: We
   const start = performance.now()
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   if (first) {
-    finish()
+    finish(s)
     if (gl.isContextLost() || performance.now() - start > FROZEN) {
       blocked.add(p.code)
       return false
     }
-    untried.delete(p.code)
+    proven.add(p.code)
     tries((all) => { delete all[name] })
   }
   return !gl.isContextLost()
@@ -506,16 +542,34 @@ export const placedVideo = (
 )
 
 // Waits until everything drawn so far is really finished, so that it can be timed.
-export function finish() {
-  if (studio) studio.gl.readPixels(0, 0, 1, 1, studio.gl.RGBA, studio.gl.UNSIGNED_BYTE, new Uint8Array(4))
+export function finish(s: Studio | null | undefined = studio) {
+  s?.gl.readPixels(0, 0, 1, 1, s.gl.RGBA, s.gl.UNSIGNED_BYTE, new Uint8Array(4))
+}
+
+// The same without waiting, for a canvas of its own: whether what was drawn before `markEnd` is finished.
+export function markEnd(canvas: HTMLCanvasElement) {
+  const s = own.get(canvas)
+  if (!s) return
+  s.end = s.gl.fenceSync(s.gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  s.gl.flush()
+}
+export function isDone(canvas: HTMLCanvasElement): boolean {
+  const s = own.get(canvas)
+  if (!s?.end) return true
+  if (s.gl.clientWaitSync(s.end, 0, 0) === s.gl.TIMEOUT_EXPIRED) return false
+  s.gl.deleteSync(s.end)
+  s.end = null
+  return true
 }
 
 // A picture that is no longer needed.
 export function forget(source: Source) {
-  const kept = studio?.textures.get(source)
-  if (!studio || !kept) return
-  studio.gl.deleteTexture(kept.texture)
-  studio.textures.delete(source)
+  for (const s of [studio, ...own.values()]) {
+    const kept = s?.textures.get(source)
+    if (!s || !kept) continue
+    s.gl.deleteTexture(kept.texture)
+    s.textures.delete(source)
+  }
 }
 
 // The mistakes in a shader; an empty list when it can be drawn, null when this device can't tell.
@@ -523,7 +577,6 @@ export function check(code: string): Problem[] | null {
   const s = open()
   if (!s || s.gl.isContextLost()) return null
   if (blocked.has(code) || nameOf(code) in tries()) return [{ line: 0, text: TOO_HEAVY }]
-  if (!s.programs.has(code)) untried.add(code)
   const found = ready(s, code)
   return 'program' in found ? [] : found
 }
@@ -535,11 +588,11 @@ export function measure(p: Painting, width: number, height: number): number | nu
   canvas.height = height
   const pen = canvas.getContext('2d')
   if (!pen || !paint(pen, p)) return null // the first one also gets everything ready
-  finish()
+  finish(studio)
   const times = Array.from({ length: 7 }, (_, i) => {
     const start = performance.now()
     paint(pen, { ...p, time: p.time + i / 60 })
-    finish()
+    finish(studio)
     return performance.now() - start
   })
   return times.sort((a, b) => a - b)[3] // the middle one: the others may be slowed by something else

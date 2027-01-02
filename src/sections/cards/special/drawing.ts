@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useHeld } from './onstage'
-import { closeSource, finish, isLoaded, openSource, type ShaderPicture, type Source } from './shader'
+import { Alone, closeOn, closeSource, finish, isDone, isLoaded, markEnd, openOn, openSource, Painted, type ShaderPicture, type Source, type Target } from './shader'
 
 // What everything drawn by shaders on a card shares: loading its pictures, and drawing it
 // again while the card moves. Used by ShaderLayer.tsx and EffectLayer.tsx.
@@ -10,6 +10,7 @@ const SLOW = 40 // ms: one that takes longer is drawn smaller, if that makes it 
 const HOPELESS = 150 // ms: one that takes this long even when it is the smallest stands still
 const STUCK = 400 // ms: after two frames in a row this slow it stands still at once
 const SMALLEST = 0.25 // of the full size
+const BEHIND = 4 // frames of the page: browsers tell only a few later that a drawing is done
 const TIMES = 8 // frames timed before deciding anything; half of that is enough for one that is slow
 const AREA = 17_000 // pixels: Firefox keeps a smaller canvas off the graphics card, and copying to it takes 10 ms and more
 
@@ -87,7 +88,7 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
   what: string
   code: string
   sources: React.RefObject<(Source | null)[]>
-  draw: (pen: CanvasRenderingContext2D, now: Moment) => boolean
+  draw: (pen: Target, now: Moment) => boolean
   redrawRef: React.RefObject<() => void> // set here: draws again when nothing moves
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -98,15 +99,19 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
   const held = useHeld()
   const waits = useRef(held)
   const goOn = useRef(() => {})
+  const inside = useContext(Painted) !== undefined // an effect takes it from its canvas
+  const straight = useContext(Alone) && !inside
 
   useEffect(() => {
     const canvas = ref.current
     const card = canvas?.closest<HTMLElement>('.gc')
-    const pen = canvas?.getContext('2d')
+    const pen = canvas && (straight && openOn(canvas) ? canvas : canvas.getContext('2d'))
     if (!canvas || !card || !pen) return
     let size = paceOf(canvas, card, code)
     let skip = 1 // frames not timed: the first one of each size also gets things ready
     let stuck = 0
+    let began = 0 // when the last frame that is watched was drawn on its own canvas
+    let late = 0 // frames of the page since then
     let last = 0
     let shown = false
     let timed: number[] = []
@@ -154,6 +159,19 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       const near = 1 - Math.exp(-passed * 10) // follows a little late, so it flows instead of jumping
       pointer = [pointer[0] + (place('--x') - pointer[0]) * near, pointer[1] + (place('--y') - pointer[1]) * near]
       hover += ((live ? 1 : 0) - hover) * near
+      // Its own canvas is drawn in every frame, unless the graphics card falls behind. Waiting for
+      // it here instead would stop the whole page while a video plays too.
+      if (pen instanceof HTMLCanvasElement) {
+        const done = isDone(pen)
+        if (!done && ++late > BEHIND) return true
+        if (done && began && !judge(late > BEHIND ? performance.now() - began : 1)) return false
+        if (!once()) return false
+        if (!done) return true
+        markEnd(pen)
+        began = performance.now()
+        late = 0
+        return true
+      }
       // Times the first frames, all of them until its size is found, and later a few now and then.
       // What the others drew has to be finished first.
       const finding = !size.cost || (size.cost > SLOW && !size.settled && size.quality > SMALLEST)
@@ -163,7 +181,10 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       if (!once()) return false
       if (!timing) return true
       finish()
-      const took = performance.now() - start
+      return judge(performance.now() - start)
+    }
+    // Finds out how large it can be drawn, from how long its frames take. False: not at all.
+    function judge(took: number): boolean {
       stuck = took > STUCK ? stuck + 1 : 0 // getting ready for the first one may take long
       if (stuck > 1) return false
       if (skip > 0) { skip--; return true }
@@ -213,8 +234,9 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       leave(mover)
       sizes.disconnect()
       sight.disconnect()
+      closeOn(canvas)
     }
-  }, [running, still, what, code, sources, redrawRef])
+  }, [running, still, what, code, sources, redrawRef, straight])
 
   // Something over the whole screen is played: it waits as it is.
   useEffect(() => {
@@ -224,5 +246,5 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
     for (const s of sources.current) if (s instanceof HTMLVideoElement) s.pause()
   }, [held, sources])
 
-  return { ref, drawn }
+  return { ref, drawn, key: straight ? 'straight' : 'copy' } // `key`: a canvas can be drawn on in only one way
 }

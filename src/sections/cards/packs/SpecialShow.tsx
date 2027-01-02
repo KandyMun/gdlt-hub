@@ -46,7 +46,7 @@ const isReady = (screen: HTMLElement, since: number, first: Map<HTMLVideoElement
   [...screen.querySelectorAll('video')].every((v) => {
     const now = has(v)
     if (!first.has(v)) first.set(v, now)
-    if (v.error || now >= v.duration - 0.2) return true
+    if (v.error || now >= v.duration - 0.2 || (v.src.startsWith('blob:') && v.readyState > 2)) return true // a blob is a file that is here already
     return v.readyState === 4 && now >= ENOUGH && (now - first.get(v)!) / since >= ((v.duration - now) / v.duration) * SURE
   })
   && [...screen.querySelectorAll('img')].every((i) => i.complete) && !isComing(screen)
@@ -105,7 +105,7 @@ export default function SpecialShow({ card, level, design, chance, onStart, onCo
       const sound = await soundOfClip(show, clip)
       await loaded(sound ?? track)
       if (!wanted || !film.current) return { seconds: USUAL_SECONDS, aura, title }
-      own = openClip(show, clip)
+      own = openClip(clip)
       const all = await own.start(film.current, WAIT)
       await ready()
       if (all === null) return { seconds: USUAL_SECONDS, aura, title }

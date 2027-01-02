@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.8.3.4.4] - 2027-01-02
+
+### Pakeista
+- Kolekcija ir „Kortų paieška“ suskirstytos puslapiais po 24 kortas, plačiame ekrane rodant po 6 eilutėje.
+- Specialių kortų animacijos užsikrauna daug greičiau: video suspaudžiami jau išsaugojus kortą „Dirbtuvėse“, o kiekvienas atsiunčiamas tik vieną kartą.
+- Specialių kortų efektai ir shaderiai juda sklandžiau, ypač rodant kortą per visą ekraną.
+
 ## [v0.8.3.4.3] - 2027-01-01
 
 ### Pakeista

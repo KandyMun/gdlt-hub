@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * One-time: lets the site read card files itself (storage-cors.json), so that each video is
- * downloaded once however many places show it; and has the server make lighter videos for the special cards that were approved before it
- * did that by itself (functions/src/cards/lighten.ts). Deploy `lightenSpecial` first. It then works
+ * downloaded once however many places show it; and has the server make lighter videos for the special
+ * cards, in packs and in the workshop, that were saved before it did that by itself
+ * (functions/src/cards/lighten.ts). Deploy `lightenSpecial` and `lightenDesign` first. They then work
  * for a few minutes. Running this again does no harm: what is done isn't done twice.
  *
  * Usage:
@@ -38,17 +39,24 @@ try {
   console.log(`Nepavyko leisti svetainei skaityti failų (${e.message}). Tai galima padaryti komanda iš README.md.`)
 }
 
-const { docs } = await admin.firestore().collection('cardSpecials').get()
-let left = 0
-for (const d of docs) {
-  const { design, light = [] } = d.data()
-  const { layers, show } = JSON.parse(design)
-  const videos = [...layers.filter((l) => l.kind === 'picture' && l.video && !l.hidden), show?.wide, show?.tall].filter(Boolean)
-  const undone = videos.filter((v) => !light.some((l) => l.src === v.src)).length
-  console.log(`Lygis ${d.id}: ${undone ? `liko suspausti ${undone}` : 'viskas suspausta'}`)
-  if (!undone) continue
-  left++
-  if (run) await d.ref.update({ lightenAt: Date.now() }) // the server begins when the document changes
+const db = admin.firestore()
+const undoneOf = ({ design, light = [] }, packs) => {
+  const { layers, show, still } = JSON.parse(design)
+  const used = new Set(layers.flatMap((l) => (!l.hidden && l.code?.trim() ? [l.picture, l.picture2] : [])))
+  const onCard = layers.filter((l) => l.kind === 'picture' && l.video && (!l.hidden || used.has(l.id)))
+  const made = (v, right = () => true) => light.some((l) => l.src === v.src && right(l))
+  return onCard.filter((v) => !made(v, (l) => !packs || l.still === still)).length + [show?.wide, show?.tall].filter((v) => v && !made(v)).length
 }
-if (left) console.log(run ? 'Serveris pradėjo. Po kelių minučių paleisk be --run ir pasitikrink. Jei niekas nepasikeitė: firebase functions:log --only lightenSpecial --project freepost-409dc' : 'Kad suspaustų: node scripts/lighten-cards.mjs --run')
+let left = 0
+for (const [name, packs] of [['cardSpecials', true], ['cardDesigns', false]]) {
+  const docs = (await db.collection(name).get()).docs.filter((d) => typeof d.data().design === 'string')
+  const undone = docs.filter((d) => undoneOf(d.data(), packs))
+  console.log(`${packs ? 'Kortos pakeliuose' : 'Darbai dirbtuvėse'}: ${docs.length}, nebaigta ruošti ${undone.length}`)
+  left += undone.length
+  for (const d of run ? undone : []) {
+    await d.ref.update({ lightenAt: Date.now() }) // the server begins when the document changes
+    await new Promise((done) => setTimeout(done, 1000)) // not all at once
+  }
+}
+if (left) console.log(run ? 'Serveris pradėjo. Po kelių minučių paleisk be --run ir pasitikrink; jei dar kas nors liko, paleisk su --run dar kartą.' : 'Kad suspaustų: node scripts/lighten-cards.mjs --run')
 process.exit(0)

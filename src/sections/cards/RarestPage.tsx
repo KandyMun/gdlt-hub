@@ -12,6 +12,7 @@ import { txt } from './text'
 import { Button, RarityName, panelCls } from './ui'
 import CardView from './CardView'
 import { SignedTag } from './Marks'
+import Paged from './Paged'
 import SearchField from './SearchField'
 import TypeDots from './TypeDots'
 
@@ -31,7 +32,7 @@ const signedTiles = (cards: OwnedCard[]): Tile[] => cards.flatMap(({ key, owners
 })
 
 // Cards with their owners, the hardest to draw first.
-function OwnedCards({ cards, levels, pool, settings }: { cards: Tile[]; levels: Levels; pool: PoolCard[]; settings: CardSettings }) {
+function OwnedCards({ cards, view, levels, pool, settings }: { cards: Tile[]; view: string; levels: Levels; pool: PoolCard[]; settings: CardSettings }) {
   const { user } = useAuth()
   const shown = cards.flatMap(({ key, owners, signed }) => {
     const card = parseCardKey(key)
@@ -39,8 +40,8 @@ function OwnedCards({ cards, levels, pool, settings }: { cards: Tile[]; levels: 
     return card && level ? [{ key, owners, signed, card, level, chance: exactChance(pool, settings, card) }] : []
   }).sort((a, b) => (a.chance || Infinity) - (b.chance || Infinity)) // what packs no longer hold goes last
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5">
-      {shown.map(({ key, owners, signed, card, level, chance }) => (
+    <Paged items={shown} view={view} className="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+      {({ key, owners, signed, card, level, chance }) => (
         <div key={`${key} ${signed?.id}`} className="min-w-0">
           <CardView card={card} level={level} signed={signed} />
           <div className="flex items-center gap-2 mt-2 text-xs"><RarityName id={card.rarity} /><TypeDots types={card.types} /></div>
@@ -65,8 +66,8 @@ function OwnedCards({ cards, levels, pool, settings }: { cards: Tile[]; levels: 
             ))}
           </ul>
         </div>
-      ))}
-    </div>
+      )}
+    </Paged>
   )
 }
 
@@ -102,6 +103,7 @@ function Choice({ title, options, chosen, onChange }: {
 function OwnersOf({ level, fits, onlySigned, ...view }: {
   level: CardLevel
   onlySigned: boolean
+  view: string // what is chosen
   fits: (card: OwnedCard) => boolean
   levels: Levels
   pool: PoolCard[]
@@ -138,7 +140,7 @@ export default function RarestPage() {
   }
   const found = rarest === 'failed' ? 'failed' : rarest && (onlySigned ? rarest.signed : rarest.cards)
   const top = !Array.isArray(found) ? [] : onlySigned ? signedTiles(found.filter(fits)) : found.filter(fits).slice(0, SHOWN)
-  const view = { levels, pool, settings }
+  const view = { levels, pool, settings, view: JSON.stringify([rarities, types, exact]) }
   return (
     <div className="flex flex-col gap-5">
       <section className={panelCls}>

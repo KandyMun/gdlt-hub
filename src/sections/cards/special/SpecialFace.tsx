@@ -5,7 +5,7 @@ import { usePicture } from '../usePicture'
 import { CARD_H, CARD_W, hexOf, isRarity, LEVEL_PICTURE, RARITY, solidOf, type Coded, type Design, type Layer, type LayerOf } from './design'
 import { useSpecial } from './designs'
 import { useFont } from './fonts'
-import type { ShaderPicture } from './shader'
+import { Alone, type ShaderPicture } from './shader'
 import EffectLayer from './EffectLayer'
 import ShaderLayer from './ShaderLayer'
 import { calm, usePointerOver } from './moving'
@@ -162,7 +162,7 @@ export default function SpecialFace({ card, copyId, level, design: given, playin
   const contents = (l: Layer) => design && <Contents layer={l} {...{ design, level: named, copyId, seed, rarity, running }} stars={rank + 1} />
 
   return (
-    <div ref={ref} className="sp" data-bare={design && !design.frame ? '' : undefined} style={{ background: design ? cssColour(design.background) : undefined }}>
+    <Alone value={!!playing}><div ref={ref} className="sp" data-bare={design && !design.frame ? '' : undefined} style={{ background: design ? cssColour(design.background) : undefined }}>
       {!design && <LevelPicture level={level} className="sp-fill" style={{ objectFit: 'cover' }} />}
       {design?.layers.map((l) => !l.hidden && (
         <div
@@ -188,6 +188,6 @@ export default function SpecialFace({ card, copyId, level, design: given, playin
           )}
         </div>
       ))}
-    </div>
+    </div></Alone>
   )
 }

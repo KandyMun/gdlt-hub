@@ -8,7 +8,7 @@ import Arrange from './Arrange'
 import { boxOf, CARD_BOX, lineUp, type Way } from './lines'
 import { Check, Colour, Num } from './controls'
 import { codesOf, newLayer, readDesign, type Design, type Layer, type LayerKind, type LayerOf, withCodes } from './design'
-import { namesWait, saveDesign, type SavedSpecial } from './designs'
+import { namesWait, saveDesign, shownDesign, type SavedSpecial } from './designs'
 import { useHistory } from './history'
 import LayerFields, { type Tab } from './LayerFields'
 import LayerList from './LayerList'
@@ -93,7 +93,7 @@ export default function DesignEditor({ saved, level, rarity, own }: {
   const layer = design.layers.find((l) => l.id === picked)
   const { undo, redo } = history
 
-  // The layers without a shader's mistakes: the preview keeps the last code that worked.
+  // The layers without a shader's mistakes, and with lighter videos: the preview keeps the last code that worked.
   const codes = JSON.stringify(design.layers.map(codesOf))
   useEffect(() => {
     if (off) return
@@ -104,9 +104,9 @@ export default function DesignEditor({ saved, level, rarity, own }: {
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a code changes
   }, [codes, off])
-  const shown = useMemo((): Design => ({
+  const shown = useMemo((): Design => shownDesign(saved, {
     ...design, layers: design.layers.map((l) => withCodes(effects === 'hide' ? { ...l, effects: [] } : l, (name) => (off ? '' : working[name] ?? ''))),
-  }), [design, working, off, effects])
+  }), [saved, design, working, off, effects])
 
   useEffect(() => {
     if (off || Object.keys(working).length === 0) return
@@ -251,7 +251,7 @@ export default function DesignEditor({ saved, level, rarity, own }: {
               <Check label={wtxt.frame} value={design.frame} onChange={(frame) => setCard({ frame })} />
               <Num label={wtxt.still} value={design.still} min={0} max={30} step={0.1} slider onChange={(still) => setCard({ still })} />
               <p className="text-neutral-500 text-xs">{wtxt.stillHint}</p>
-              <ShowField show={design.show} track={!!design.sound} onChange={(to, mark) => history.change((d) => ({ ...d, show: to(d.show) }), mark)} />
+              <ShowField show={design.show} shown={shown.show} track={!!design.sound} onChange={(to, mark) => history.change((d) => ({ ...d, show: to(d.show) }), mark)} />
               {design.show && filmHasSound(design.show) && (
                 <ShowSound show={design.show} onChange={(set, mark) => history.change((d) => ({ ...d, show: d.show && { ...d.show, ...set } }), mark)} />
               )}

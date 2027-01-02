@@ -12,7 +12,7 @@ import CardView from '../CardView'
 import SearchField from '../SearchField'
 import Approver from './Approver'
 import { maySign } from './design'
-import { namesOn, saveDesign, useDesignsWith, useMyDesigns, useSharedDesigns, type SavedDesign } from './designs'
+import { namesOn, saveDesign, shownDesign, useDesignsWith, useMyDesigns, useSharedDesigns, type SavedDesign } from './designs'
 import { KindTitle } from './KindLabel'
 import { KINDS, LOOKS, usedText, type Kind } from './kinds'
 import { ShadersOn } from './shader'
@@ -24,7 +24,7 @@ import { wtxt } from './text'
 function Made({ d, level }: { d: SavedDesign; level: CardLevel }) {
   const card = { levelId: d.levelId, rarity: level.rarity ?? 'common' }
   if (d.autograph) return <CardView card={{ ...card, types: [d.autograph.type] }} level={level} mark={d.autograph.mark} />
-  if (d.design) return <CardView card={{ ...card, types: ['special'] }} level={level} design={d.design} />
+  if (d.design) return <CardView card={{ ...card, types: ['special'] }} level={level} design={shownDesign(d, d.design)} />
   const { type } = VERSIONS[d.pictures.image || !d.pictures.imageFull ? 'image' : 'imageFull']
   return <CardView card={{ ...card, types: type ? [type] : [] }} level={withPictures(level, d.pictures)} />
 }
