@@ -21,15 +21,17 @@ function put<T extends { id: string }>(all: T[], one: T): T[] {
 }
 
 /**
- * Make or change a pack, take one away, or put them in another order (site administrators).
+ * Make or change a pack (card staff; moderators change only those they made), take one away, or put
+ * them in another order (site administrators).
  *
  * Client: httpsCallable(cardFunctions, 'saveCardPack')({ pack } | { remove: id } | { order: ids })
  *   where a pack without an id is a new one
  */
 export const saveCardPack = onCall({ region: CARDS_REGION }, async (request) => {
   const caller = await getCaller(request)
-  if (!caller.isAdmin) throw new HttpsError('permission-denied', 'admin-only')
   const { pack: sent, remove, order } = request.data ?? {}
+  if (!caller.isStaff) throw new HttpsError('permission-denied', 'staff-only')
+  if (!sent && !caller.isAdmin) throw new HttpsError('permission-denied', 'admin-only')
   const pack = sent && readPack({ ...sent, id: sent.id ?? newId() })
   if (!pack && typeof remove !== 'string' && !Array.isArray(order)) throw new HttpsError('invalid-argument', 'bad-pack')
   if (remove === LTCL) throw refuse('pack-stays')
@@ -37,8 +39,13 @@ export const saveCardPack = onCall({ region: CARDS_REGION }, async (request) => 
   await db.runTransaction(async (tx) => {
     const all = await loadPacks(tx)
     if (pack) {
-      // Changed here while somebody else took it away.
-      if (sent.id != null && !all.packs.some((p) => p.id === pack.id)) throw refuse('no-pack')
+      const old = sent.id != null ? all.packs.find((p) => p.id === pack.id) : undefined
+      if (sent.id != null && !old) throw refuse('no-pack') // somebody else took it away meanwhile
+      if (old && old.by !== caller.uid && !caller.isAdmin) throw new HttpsError('permission-denied', 'not-your-pack')
+      // Who made it is never taken from what was sent.
+      const by = old ? old.by : caller.uid
+      if (by) pack.by = by
+      else delete pack.by
       all.packs = put(all.packs, pack)
       if (all.packs.length > PACKS_MAX) throw refuse('too-many-packs')
     } else if (remove) {

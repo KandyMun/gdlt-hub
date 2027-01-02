@@ -70,7 +70,8 @@ export function readEvent(raw: unknown): SiteEvent | null {
     id: e.id ?? '', name: typeof e.name === 'string' ? e.name.trim().slice(0, BOOST_NAME_MAX) : '',
     from: e.from ?? 0, until: e.until ?? 0, // the first ones began when they were made, and have no `from`
     discount, times, packs,
-    hours: Math.round(between(e.hours, 0, HOURS_MAX)), urvai: Math.round(between(e.urvai, 0, GIFT_URVAI_MAX)),
+    hours: (e.hours ?? 0) > 0 ? Math.round(between(e.hours, 1, HOURS_MAX)) : 0, // never rounded to 0, which means everybody
+    urvai: Math.round(between(e.urvai, 0, GIFT_URVAI_MAX)),
   }
   const good = typeof event.id === 'string' && Number.isSafeInteger(event.from) && Number.isSafeInteger(event.until)
   return good && event.from < event.until && (event.urvai || hasEffect(event)) ? event : null

@@ -24,6 +24,7 @@ export interface CardPack {
   shown: boolean // players see it and can open it
   categories: string[] // whole ones: cards added to them later are in the pack too
   cards: number[] // and single ones, level ids
+  by?: string // uid of whoever made it; moderators can change only their own
 }
 
 export interface CardPacks {
@@ -72,6 +73,7 @@ export function readPack(raw: unknown): CardPack | null {
     shown: p.shown === true,
     categories: [...new Set(list(p.categories))].filter(isPackId).slice(0, CATEGORIES_MAX + 1),
     cards: levelIds(p.cards),
+    ...(typeof p.by === 'string' && { by: p.by }),
   }
 }
 

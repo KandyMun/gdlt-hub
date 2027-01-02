@@ -14,8 +14,8 @@ import PlayersTab from './PlayersTab'
 import SettingsForm from './SettingsForm'
 
 // Card staff tools. LTCL moderators and administrators set rarities and card
-// contents, and add levels and categories; packs, odds and deleting players' cards are for site administrators. The Cloud Functions
-// check the same thing again.
+// contents, and add levels, categories and packs; changing packs of others, events, odds and deleting
+// players' cards are for site administrators. The Cloud Functions check the same thing again.
 export default function CardsAdminPage() {
   const canManage = useCan('manage_cards')
   const isAdmin = useIsAdmin()
@@ -47,7 +47,7 @@ export default function CardsAdminPage() {
         ))}
       </div>
       {tab === 'cards' && <CardsList levels={levels} sets={sets} settings={settings} />}
-      {tab === 'packs' && (isAdmin ? <PacksTab levels={levels} sets={sets} settings={settings} /> : <p className="text-neutral-500 text-sm">{txt.packsOnlyAdmin}</p>)}
+      {tab === 'packs' && <PacksTab levels={levels} sets={sets} settings={settings} />}
       {tab === 'preview' && <OpeningPreview packs={sets.packs} levels={levels} settings={settings} />}
       {tab === 'names' && <NamesTab levels={levels} />}
       {tab === 'players' && isAdmin && <PlayersTab />}

@@ -14,11 +14,12 @@ import Media from './Media'
 const fieldCls = 'flex flex-col gap-1 text-xs text-neutral-400'
 
 // Everything about one pack: how it looks, what it costs and what is in it.
-export default function PackEditor({ before, levels, sets, settings, onClose }: {
+export default function PackEditor({ before, levels, sets, settings, canDelete, onClose }: {
   before: Omit<CardPack, 'id'> & { id?: string } // without an id: a new one
   levels: Map<number, CardLevel>
   sets: CardPacks
   settings: CardSettings
+  canDelete: boolean
   onClose: () => void
 }) {
   const [pack, setPack] = useState(before)
@@ -127,7 +128,7 @@ export default function PackEditor({ before, levels, sets, settings, onClose }: 
             </div>
           ) : (
             <div className="flex justify-end gap-2">
-              {before.id && before.id !== LTCL && <Button className="mr-auto" onClick={() => setDeleting(true)}>{txt.packDelete}</Button>}
+              {canDelete && before.id && before.id !== LTCL && <Button className="mr-auto" onClick={() => setDeleting(true)}>{txt.packDelete}</Button>}
               <Button onClick={onClose}>{txt.cancel}</Button>
               <Button look="good" disabled={busy || !pack.name.trim()} onClick={() => run({ pack })}>{busy ? txt.saving : txt.save}</Button>
             </div>
