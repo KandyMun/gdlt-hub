@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.8.4.1.1] - 2027-01-02
+
+### Pataisyta
+- Specialios kortos video juda kiekvieną kartą, kai korta parodoma. Anksčiau nuo antro karto jis galėjo sustoti ties pirmu kadru, todėl kai kurios kortos atrodė visiškai juodos.
+- Specialių kortų video su efektais juda sklandžiau, ypač „Firefox“ naršyklėje.
+
 ## [v0.8.4.1] - 2027-01-02
 
 ### Pridėta

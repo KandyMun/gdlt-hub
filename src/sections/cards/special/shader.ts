@@ -25,19 +25,24 @@ const forShader = (address: string) => (address.includes('/card-media%2F') ? `${
 
 // Videos that have a frame nobody has drawn yet: bringing one to the graphics card takes long, and
 // most videos have fewer of them than the screen. Not every browser tells, so some time counts too.
-// Of a video with 60 frames in a second only every other one is brought: all of them are too much
-// for many devices, and then the whole card stops and goes.
+// Firefox tells only some 25 times in a second, however many frames there were: when it has left some
+// out, they are fetched without being told. Otherwise a video of 60 in a second stops and goes.
 const FRAME_KEPT = 200 // ms
-const FRAME_LEAST = 20 // ms
-const lastFrame = new WeakMap<Source, number>() // when it was brought there
-const newFrame = new WeakSet<Source>() // there is a newer one
-function hasNewFrame(s: Source) {
-  const passed = performance.now() - (lastFrame.get(s) ?? -FRAME_KEPT)
-  return passed >= FRAME_KEPT || (passed >= FRAME_LEAST && (!('requestVideoFrameCallback' in s) || newFrame.has(s)))
-}
+const lastFrame = new WeakMap<Source, number>() // when it was brought there; 0: there is a newer one
+const oftenFrame = new WeakMap<Source, number>() // ms to wait for the next one without being told
+const hasNewFrame = (s: Source) => !('requestVideoFrameCallback' in s)
+  || performance.now() - (lastFrame.get(s) ?? 0) > (oftenFrame.get(s) ?? FRAME_KEPT)
 function watchFrames(video: HTMLVideoElement) {
   if (!('requestVideoFrameCallback' in video)) return
-  const next = () => { newFrame.add(video); video.requestVideoFrameCallback(next) }
+  let [at, count] = [0, 0]
+  const next = (now: number, { presentedFrames }: VideoFrameCallbackMetadata) => {
+    const passed = presentedFrames - count
+    // A little more often than they change, so that none is late.
+    oftenFrame.set(video, count && passed > 1 ? Math.min(FRAME_KEPT, ((now - at) / passed) * 0.6) : FRAME_KEPT)
+    ;[at, count] = [now, presentedFrames]
+    lastFrame.set(video, 0)
+    video.requestVideoFrameCallback(next)
+  }
   video.requestVideoFrameCallback(next)
 }
 
@@ -57,7 +62,7 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
     el.loop = true
     el.playsInline = true
     el.preload = 'auto'
-    el.onloadeddata = el.onseeked = () => { lastFrame.delete(el); onLoad() }
+    el.onloadeddata = el.onseeked = () => { lastFrame.set(el, 0); onLoad() }
     watchFrames(el)
   } else {
     isNeeded(el)
@@ -366,10 +371,7 @@ function useTexture({ gl, textures }: Studio, unit: number, source: Source | nul
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     textures.set(source, { texture, flipped })
-    if (isVideo(source)) {
-      lastFrame.set(source, performance.now())
-      newFrame.delete(source)
-    }
+    if (isVideo(source)) lastFrame.set(source, performance.now())
   }
   return [w, h]
 }

@@ -208,10 +208,16 @@ export function useDrawing({ running, still, what, code, sources, draw, redrawRe
       return true
     }
 
-    redrawRef.current = () => { if (!movers.includes(mover)) once() }
+    // A video gets its address a little later than it is told to play, and that may stop it again: it
+    // did whenever its file was here already, so a card was shown with the first frame of its video.
+    const play = () => { for (const v of videos()) if (v.paused) v.play().catch(() => {}) }
+    redrawRef.current = () => {
+      if (running && !waits.current) play()
+      if (!movers.includes(mover)) once()
+    }
     goOn.current = () => {
       if (!running) return
-      for (const v of videos()) v.play().catch(() => {})
+      play()
       if (shown) { last = 0; join(mover) }
     }
     if (running) {
