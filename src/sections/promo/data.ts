@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react'
 import { collection, deleteDoc, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { cardFunctions, db } from '../../shared/firebase'
-import type { DrawnCard } from '../cards/data'
+import type { Boost } from '../cards/rules'
 import { readPromo, type Promo } from '../../../functions/src/promo/rules'
 
 // The rules are shared with the server, like those of the cards.
-export { cleanCode, PROMO_PACKS_MAX, PROMO_URVAI_MAX, type Promo } from '../../../functions/src/promo/rules'
+export { cleanCode, isEmpty, PROMO_URVAI_MAX, type Promo } from '../../../functions/src/promo/rules'
 
 export interface PromoReward {
   urvai: number
   badge: string | null
-  cards: DrawnCard[]
+  boost: Boost | null
 }
 
 const call = httpsCallable<{ code: string }, PromoReward>(cardFunctions, 'redeemPromoCode')

@@ -1,9 +1,11 @@
-// What a promo code is. Used by both the Cloud Functions and the website, so it must stay
-// free of imports.
+import { readOffer, type Offer } from '../cards/boosts'
+
+// What a promo code is. Used by both the Cloud Functions and the website, so it imports only what
+// both of them can.
 
 export interface Promo {
   urvai: number // 0: none
-  packs: number // packs opened on the spot, 0: none
+  boost: Offer | null // cheaper or better packs for some time after the code is used
   badge: string | null // id of a badge
   active: boolean
   expiresAt: number | null // ms; null: never
@@ -12,7 +14,6 @@ export interface Promo {
   createdAt: number
 }
 
-export const PROMO_PACKS_MAX = 20
 export const PROMO_URVAI_MAX = 1_000_000
 
 // Codes are letters and digits of any alphabet, "-" and "_". Capitals don't matter.
@@ -24,12 +25,15 @@ export function cleanCode(raw: unknown): string | null {
 const whole = (v: unknown, max: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : 0
 
+// Codes from when they could only give packs give nothing now.
+export const isEmpty = (p: Pick<Promo, 'urvai' | 'boost' | 'badge'>) => !p.urvai && !p.boost && !p.badge
+
 // Turns whatever is stored into a complete code with sane numbers.
 export function readPromo(raw: unknown): Promo {
   const p = (raw ?? {}) as Partial<Promo>
   return {
     urvai: whole(p.urvai, PROMO_URVAI_MAX),
-    packs: whole(p.packs, PROMO_PACKS_MAX),
+    boost: readOffer(p.boost),
     badge: typeof p.badge === 'string' && p.badge ? p.badge : null,
     active: p.active === true,
     expiresAt: typeof p.expiresAt === 'number' ? p.expiresAt : null,

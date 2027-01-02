@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RARITIES } from '../rules'
-import { saveCards, type CardLevel } from '../data'
+import { isLive, saveCards, type CardLevel } from '../data'
 import { errorText, txt } from '../text'
 import { Button, Dialog, inputCls, RarityName } from '../ui'
 
@@ -49,7 +49,7 @@ export default function ImportRarities({ levels, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const { found, errors } = readList(text, levels.filter((l) => l.onList))
+  const { found, errors } = readList(text, levels.filter(isLive))
   const changes = found.filter((f) => f.level.rarity !== f.rarity)
 
   async function save() {

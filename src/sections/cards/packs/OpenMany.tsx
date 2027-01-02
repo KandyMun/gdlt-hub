@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import Money from '../../../shared/currency/Money'
 import { OPEN_MAX } from '../rules'
 import { packsAcc, txt } from '../text'
 import { Arrow, Button, inputCls } from '../ui'
+import Price from './Price'
 
 // Asks how many packs to open at once, in one row under the buttons of the packs page.
 // `max` is how many the player can open now.
-export default function OpenMany({ price, max, onOpen }: {
-  price: number
+export default function OpenMany({ price, discount, max, onOpen }: {
+  price: number // of one, without the discount
+  discount: number // percent
   max: number
   onOpen: (packs: number) => void
 }) {
@@ -48,8 +49,8 @@ export default function OpenMany({ price, max, onOpen }: {
         <Arrow label={txt.more} disabled={n >= max} onClick={() => set(n + 1)}>›</Arrow>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button look="main" type="submit" disabled={max < 1}>{txt.open} {packsAcc(n)} (<Money n={n * price} />)</Button>
-        <Button disabled={max < 1} onClick={() => onOpen(max)}>{txt.openMax}: {max} (<Money n={max * price} />)</Button>
+        <Button look="main" type="submit" disabled={max < 1}>{txt.open} {packsAcc(n)} · <Price full={price} discount={discount} packs={n} /></Button>
+        <Button disabled={max < 1} onClick={() => onOpen(max)}>{txt.openMax}: {max} · <Price full={price} discount={discount} packs={max} /></Button>
       </div>
       {max === OPEN_MAX && <p className="w-full text-center lg:text-right text-neutral-500 text-xs">{txt.openLimit(OPEN_MAX)}</p>}
     </form>

@@ -19,7 +19,11 @@ The browser only asks and shows the result.
 
 | I want to… | Where |
 | --- | --- |
-| change prices, odds, points | on the site: Pakeliai → Administravimas → Nustatymai |
+| change odds, values, points, cards per pack | on the site: Pakeliai → Administravimas → Nustatymai |
+| add a pack, or change what is in it, its look or its price | on the site: Pakeliai → Administravimas → Pakeliai; the code: `admin/PacksTab.tsx`, `admin/PackEditor.tsx`, `functions/src/cards/packAdmin.ts`, the rules both sides share: `functions/src/cards/packRules.ts` |
+| put cards into categories | on the site: Pakeliai → Administravimas → Kortos; the code: `admin/CategoryEditor.tsx`, `admin/CardPicker.tsx` |
+| change how much of each category a player has collected is shown | `Categories.tsx`; which categories there are for players: `useCategories` in `data.ts` |
+| add a level that isn't on the LTCL | on the site: Pakeliai → Administravimas → Kortos → Pridėti lygį; the code: `admin/CardEditor.tsx`, `custom` in `functions/src/cards/staff.ts` |
 | set a level's rarity, picture, animation, texts | on the site: Pakeliai → Administravimas → Kortos |
 | set many rarities at once from a list | on the site: Pakeliai → Administravimas → Kortos → Įkelti retumus sąrašu (`admin/ImportRarities.tsx`) |
 | change what is printed on a card (not a special one) | `CardFace.tsx`, "Contents" in `card.css` |
@@ -28,7 +32,6 @@ The browser only asks and shows the result.
 | add a card type | a line in `CARD_TYPES` (`functions/src/cards/rules.ts`), an effect in `effects.tsx`, a class in `card.css` |
 | add a rarity | a line in `RARITIES` (`functions/src/cards/rules.ts`) |
 | let staff edit a new field | `FIELDS` in `functions/src/cards/staff.ts`, `CardLevel` in `data.ts`, `admin/CardEditor.tsx` |
-| change a pack's name, colour or icon, or add a pack | its line in `packs/packs.ts` (packs with different cards or prices also need `functions/src/cards/packs.ts`) |
 | change how cards and packs turn towards the pointer | `tilt.css`; how much a pack turns: `--lean` in `packs/pack.css` |
 | change how the packs stand on the page | `packs/PackShelf.tsx` |
 | change how a pack is drawn | `packs/Pack.tsx`, `packs/pack.css` |
@@ -66,7 +69,7 @@ The browser only asks and shows the result.
 | change the sounds | the files in `src/shared/sounds/effects/` (its README says which is which); when they are played: `play(` in `packs/PackOpening.tsx`, `packs/OpenedCards.tsx` and `data.ts` |
 | change how a turned card gets its types, or their order | `packs/beats.ts`; their labels: `.po-types` in `packs/opening.css` |
 | change the chance under a turned card | `packs/Chance.tsx`; a signed card has its number instead: `SignedRun` in `Marks.tsx`; how it is worked out: `exactChance` in `functions/src/cards/rules.ts` |
-| change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx`; special cards get their show even so: `leapOver` there |
+| change what happens after the opening is skipped | which cards stop it: `paceOf` in `packs/beats.ts`; how long each stays: `QUICK` and `SLOW` in `packs/PackOpening.tsx`; the ones shown whatever is skipped: `mustShow` in `packs/beats.ts` and special cards (`leapOver`) |
 | change the effects makers can choose around a drawn special card | `AURAS` in `functions/src/cards/design.ts`, `packs/PullAura.tsx`, `packs/aura.css`, names in `special/text.ts`; the control: `special/AuraField.tsx` |
 | change the effects of the words under a special card in its show | `TITLE_EFFECTS` in `functions/src/cards/design.ts`, `packs/ShowTitle.tsx`, `packs/title.css`, names in `special/text.ts`; the control: `special/TitleField.tsx` |
 | change how a drawing is watched again from a card's window | `packs/Replay.tsx`, `replay` in `packs/PackOpening.tsx` |
@@ -78,6 +81,7 @@ The browser only asks and shows the result.
 | change the ring of chances | `packs/OddsGauge.tsx`, the stripes of the types in `effects.tsx` |
 | move, swap or remove parts of the packs page | `PacksPage.tsx`; each part is one file in `packs/` |
 | change the starting amount or the refill of urvai | on the site: Administravimas → Urvai |
+| change discounts and raised chances for a limited time | on the site: Pakeliai → Administravimas → Pakeliai (events for everybody, which may also give something to whoever comes: `functions/src/cards/gifts.ts`, `EventGifts.tsx`) or in a promo code; what they can do: `functions/src/cards/boosts.ts`; the fields: `admin/BoostFields.tsx`, `admin/EventsPanel.tsx`; what players see: `packs/Boosts.tsx` |
 | change promo codes | on the site: Administravimas → Promo kodai; the code: `src/sections/promo/`, `functions/src/promo/`, "Promo codes" in `firestore.rules` |
 | change how daily and earned urvai work | `refill` in `functions/src/cards/rules.ts`, `pay` and `earn` in `functions/src/cards/store.ts` |
 | change the currency's picture, name or place in the top bar | `src/shared/currency/`, `public/urvas.svg`, `currency` in `src/shared/i18n/locales/lt.ts` |

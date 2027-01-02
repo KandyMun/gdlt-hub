@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../shared/AuthContext'
 import { useIsAdmin } from '../../shared/useIsAdmin'
@@ -13,7 +13,7 @@ import DeleteAllCards from './admin/DeleteAllCards'
 
 const linkCls = 'bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors'
 
-// Somebody's whole collection: how much is collected, the buttons and the cards themselves.
+// Somebody's whole collection: the points, the buttons and the cards themselves.
 // Used by the collection page and by the profile, where the cards can only be looked at.
 export default function Collection({ uid, username, name, isMine, viewOnly = false }: {
   uid: string | undefined // nobody: a visitor who isn't signed in looks at "their own" one
@@ -32,15 +32,7 @@ export default function Collection({ uid, username, name, isMine, viewOnly = fal
   const [error, setError] = useState('')
   const [picked, setPicked] = useState<CopyRef[] | null>(null) // for selling; null when not picking
 
-  const { have, all, copies } = useMemo(() => {
-    const obtainable = [...levels.values()].filter((l) => l.onList && l.rarity)
-    const owned = new Set(stacks.map((s) => s.levelId))
-    return {
-      all: obtainable.length,
-      have: obtainable.filter((l) => owned.has(l.levelId)).length,
-      copies: stacks.reduce((n, s) => n + s.count, 0),
-    }
-  }, [levels, stacks])
+  const copies = stacks.reduce((n, s) => n + s.count, 0)
 
   if (!loaded || !playerLoaded || !stacksLoaded) {
     return <div className="flex justify-center py-20"><Spinner /></div>
@@ -53,7 +45,7 @@ export default function Collection({ uid, username, name, isMine, viewOnly = fal
           <h1 className="text-white text-xl font-bold">{isMine ? txt.myCollection : txt.collectionOf(name)}</h1>
           {uid && (
             <p className="text-neutral-400 text-sm">
-              {txt.collected(have, all)}, {txt.copies(copies)}
+              {txt.copies(copies)}
             </p>
           )}
         </div>

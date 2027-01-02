@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { CARD_TYPES, cardKey, drawCard, type CardSettings } from '../rules'
-import { poolOf, type CardLevel, type DrawnCard } from '../data'
+import type { CardLevel, DrawnCard, FullPack } from '../data'
 import { signedTypes, signs } from '../special/design'
 import { txt } from '../text'
 import { Button, panelCls } from '../ui'
-import { PACKS } from '../packs/packs'
 import PackOpening from '../packs/PackOpening'
 
 const MANY = 5 // packs opened by the button for several at once
@@ -17,12 +16,15 @@ const SERVER_SECONDS = 0.6 // about as long as the real answer takes
 
 // Shows how a pack opens, either way, with cards drawn here in the browser by the
 // real chances, or with types far more often. The chance under a card is always the real one. Nothing is sent anywhere: no one pays or gets anything.
-export default function OpeningPreview({ levels, settings }: { levels: Map<number, CardLevel>; settings: CardSettings }) {
-  const [at, setAt] = useState(0)
+export default function OpeningPreview({ packs: all, levels, settings }: { packs: FullPack[]; levels: Map<number, CardLevel>; settings: CardSettings }) {
+  const [chosen, setChosen] = useState('')
   const [opening, setOpening] = useState<{ n: number; packs: number; roulette: boolean; cards: DrawnCard[] | null } | null>(null)
   const [often, setOften] = useState(false) // whether types are drawn far more often
-  const pool = poolOf(levels)
-  if (pool.length === 0) return <p className="text-neutral-500 text-sm">{txt.noCards}</p>
+  const packs = all.filter((p) => p.pool.length > 0)
+  const pack = packs.find((p) => p.id === chosen) ?? packs[0] as FullPack | undefined
+  if (!pack) return <p className="text-neutral-500 text-sm">{txt.noCards}</p>
+
+  const { pool } = pack
 
   // Special cards are drawn separately, because few levels have one.
   const raised: CardSettings = {
@@ -34,12 +36,11 @@ export default function OpeningPreview({ levels, settings }: { levels: Map<numbe
     types: Object.fromEntries(CARD_TYPES.map((t) => [t.id, { ...settings.types[t.id], chance: t.exclusive ? 100 : 0 }])),
   }
   const withSpecial = pool.filter((c) => c.hasAnimation)
-  const draw = () => {
-    if (!often) return drawCard(pool, settings, Math.random)
-    return withSpecial.length && Math.random() < SPECIALS ? drawCard(withSpecial, special, Math.random) : drawCard(pool, raised, Math.random)
-  }
-
   function start(roulette: boolean, packs = 1) {
+    const draw = () => {
+      if (!often) return drawCard(pool, settings, Math.random)
+      return withSpecial.length && Math.random() < SPECIALS ? drawCard(withSpecial, special, Math.random) : drawCard(pool, raised, Math.random)
+    }
     const n = (opening?.n ?? 0) + 1
     const cards = Array.from({ length: settings.packSize * packs }, (_, i) => {
       const drawn = draw()
@@ -58,9 +59,9 @@ export default function OpeningPreview({ levels, settings }: { levels: Map<numbe
   return (
     <section className={panelCls}>
       <p className="text-neutral-400 text-sm">{txt.previewHint}</p>
-      {PACKS.length > 1 && (
+      {packs.length > 1 && (
         <div className="flex flex-wrap gap-2 mt-4">
-          {PACKS.map((p, i) => <Button key={p.id} look={i === at ? 'good' : 'plain'} onClick={() => setAt(i)}>{p.name}</Button>)}
+          {packs.map((p) => <Button key={p.id} look={p === pack ? 'good' : 'plain'} onClick={() => setChosen(p.id)}>{p.name}</Button>)}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 mt-4">
@@ -76,13 +77,14 @@ export default function OpeningPreview({ levels, settings }: { levels: Map<numbe
       {opening && (
         <PackOpening
           key={opening.n}
-          pack={PACKS[at]}
+          pack={pack}
+          pool={pool}
           size={settings.packSize}
           packs={opening.packs}
           cards={opening.cards}
           levels={levels}
           settings={settings}
-          roulette={opening.roulette ? { pool } : undefined}
+          roulette={opening.roulette}
           onClose={() => setOpening(null)}
         >
           <Button look="main" onClick={() => start(opening.roulette, opening.packs)}>{txt.previewAgain}</Button>

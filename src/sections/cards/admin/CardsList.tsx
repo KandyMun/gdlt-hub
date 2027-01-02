@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { RARITIES, type CardSettings } from '../rules'
+import { LTCL, NONE, RARITIES, categoriesOf, type CardPacks, type CardSettings } from '../rules'
 import { levelMatches } from '../../ltcl/ltclLevels'
-import { fillInfo, saveCards, type CardLevel, type CardPatch } from '../data'
+import { fillInfo, isLive, saveCards, type CardLevel, type CardPatch } from '../data'
 import { errorText, txt } from '../text'
-import { Button, Dialog, inputCls } from '../ui'
+import { Button, Dialog, Select, inputCls } from '../ui'
 import CardEditor from './CardEditor'
+import CategoryEditor from './CategoryEditor'
 import ImportRarities from './ImportRarities'
 
 const FILL_STEP = 10 // levels per request, the most the server takes
@@ -25,10 +26,12 @@ function suggestRarities(list: CardLevel[], settings: CardSettings): CardPatch[]
   })
 }
 
-export default function CardsList({ levels, settings }: { levels: Map<number, CardLevel>; settings: CardSettings }) {
+export default function CardsList({ levels, sets, settings }: { levels: Map<number, CardLevel>; sets: CardPacks; settings: CardSettings }) {
   const [search, setSearch] = useState('')
   const [onlyUnset, setOnlyUnset] = useState(false)
-  const [editing, setEditing] = useState<number | null>(null)
+  const [category, setCategory] = useState('')
+  const [editing, setEditing] = useState<number | 'new' | null>(null)
+  const [grouping, setGrouping] = useState<'new' | 'old' | null>(null) // making a category, or changing the chosen one
   const [suggesting, setSuggesting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -36,10 +39,13 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
   const [error, setError] = useState('')
 
   const list = [...levels.values()]
-  const unset = list.filter((l) => l.onList && !l.rarity)
+  const chosen = sets.categories.find((c) => c.id === category) // not the LTCL: that one fills itself
+  const categories = categoriesOf(sets, (id) => !!levels.get(id)?.onList)
+  const unset = list.filter((l) => isLive(l) && !l.rarity)
   const q = search.trim().toLowerCase()
   const shown = list.filter((l) =>
-    (!onlyUnset || (l.onList && !l.rarity)) && levelMatches(l, q))
+    (!onlyUnset || (isLive(l) && !l.rarity)) && levelMatches(l, q)
+    && (!category || categories(l.levelId).includes(category)))
   const suggestions = suggestRarities(list, settings)
 
   async function run(work: () => Promise<void>) {
@@ -63,7 +69,7 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
     setSuggesting(false)
   })
   const fillAll = () => run(async () => {
-    const todo = list.filter((l) => l.onList && !(l.songName && l.releaseDate && l.description)).map((l) => l.levelId)
+    const todo = list.filter((l) => isLive(l) && !(l.songName && l.releaseDate && l.description)).map((l) => l.levelId)
     let filled = 0
     let failed = 0
     for (let i = 0; i < todo.length; i += FILL_STEP) {
@@ -78,6 +84,14 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
   return (
     <div className="flex flex-col gap-3">
       <p className="text-neutral-400 text-sm">{txt.adminHint}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Select label={txt.category} value={category} onChange={setCategory}
+          options={[['', txt.allCategories], [LTCL, 'LTCL'], ...sets.categories.map((c): [string, string] => [c.id, c.name]), [NONE, txt.noCategory]]} />
+        {chosen && <Button onClick={() => setGrouping('old')}>{txt.editCategory}</Button>}
+        <Button onClick={() => setGrouping('new')}>{txt.newCategory}</Button>
+        <Button look="main" onClick={() => setEditing('new')}>{txt.addLevel}</Button>
+      </div>
+      {category === LTCL && <p className="text-neutral-500 text-xs">{txt.ltclCategoryHint}</p>}
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy || suggestions.length === 0} onClick={() => setSuggesting(true)}>{txt.suggest}</Button>
         <Button disabled={busy} onClick={() => setImporting(true)}>{txt.importRarities}</Button>
@@ -97,11 +111,11 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
 
       <div className="flex flex-col gap-1">
         {shown.map((level) => (
-          <div key={level.levelId} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm bg-neutral-800/50">
+          <div key={level.levelId} className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-3 py-2 rounded-lg text-sm bg-neutral-800/50">
             <span className="text-neutral-500 w-10 shrink-0">{level.placement ? `#${level.placement}` : '–'}</span>
-            <span className="font-medium text-neutral-200 truncate flex-1 min-w-0">
+            <span className="font-medium text-neutral-200 truncate flex-1 min-w-0 max-sm:basis-[calc(100%-4rem)]">
               {level.name}
-              {!level.onList && <span className="text-amber-400 text-xs ml-2">{txt.removed}</span>}
+              {!isLive(level) && <span className="text-amber-400 text-xs ml-2">{txt.removed}</span>}
               {level.special && <Link to={`/packs/workshop/${level.special.designId}`} className="text-violet-400 text-xs ml-2 hover:underline">{txt.design}</Link>}
               {level.animation && <span className="text-violet-400 text-xs ml-2">GIF</span>}
             </span>
@@ -121,8 +135,13 @@ export default function CardsList({ levels, settings }: { levels: Map<number, Ca
         ))}
       </div>
 
-      {editing !== null && levels.get(editing) && (
-        <CardEditor level={levels.get(editing)!} onClose={() => setEditing(null)} />
+      {editing === 'new' ? <CardEditor category={chosen} onClose={() => setEditing(null)} />
+        : editing !== null && levels.get(editing) && <CardEditor level={levels.get(editing)} onClose={() => setEditing(null)} />}
+      {grouping && (
+        <CategoryEditor
+          before={grouping === 'old' ? chosen : undefined} levels={levels} sets={sets}
+          onClose={(id) => { setGrouping(null); if (id !== undefined) setCategory(id ?? '') }}
+        />
       )}
       {importing && (
         <ImportRarities

@@ -1,16 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../shared/AuthContext'
 import { AuthorName } from '../../shared/AuthorLink'
 import Avatar from '../../shared/Avatar'
 import Spinner from '../../shared/Spinner'
 import { levelMatches } from '../ltcl/ltclLevels'
-import { CARD_TYPES, RARITIES, exactChance, parseCardKey, type CardSettings, type PoolCard, type Signed } from './rules'
-import { poolOf, useCardLevels, useCardSettings, useOwnersOf, usePlayers, useRarest, type CardLevel, type OwnedCard } from './data'
+import { CARD_TYPES, RARITIES, bestChance, parseCardKey, type CardSettings, type PoolCard, type Signed } from './rules'
+import { useCardLevels, useCardSettings, useCategories, usePools, useOwnersOf, usePlayers, useRarest, type CardLevel, type OwnedCard } from './data'
 import { oneIn, percent } from './packs/odds'
 import { txt } from './text'
 import { Button, RarityName, panelCls } from './ui'
 import CardView from './CardView'
+import { CategoryChips } from './Categories'
 import { SignedTag } from './Marks'
 import Paged from './Paged'
 import SearchField from './SearchField'
@@ -32,12 +33,12 @@ const signedTiles = (cards: OwnedCard[]): Tile[] => cards.flatMap(({ key, owners
 })
 
 // Cards with their owners, the hardest to draw first.
-function OwnedCards({ cards, view, levels, pool, settings }: { cards: Tile[]; view: string; levels: Levels; pool: PoolCard[]; settings: CardSettings }) {
+function OwnedCards({ cards, view, levels, pools, settings }: { cards: Tile[]; view: string; levels: Levels; pools: PoolCard[][]; settings: CardSettings }) {
   const { user } = useAuth()
   const shown = cards.flatMap(({ key, owners, signed }) => {
     const card = parseCardKey(key)
     const level = card && levels.get(card.levelId)
-    return card && level ? [{ key, owners, signed, card, level, chance: exactChance(pool, settings, card) }] : []
+    return card && level ? [{ key, owners, signed, card, level, chance: bestChance(pools, settings, card) }] : []
   }).sort((a, b) => (a.chance || Infinity) - (b.chance || Infinity)) // what packs no longer hold goes last
   return (
     <Paged items={shown} view={view} className="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -106,7 +107,7 @@ function OwnersOf({ level, fits, onlySigned, ...view }: {
   view: string // what is chosen
   fits: (card: OwnedCard) => boolean
   levels: Levels
-  pool: PoolCard[]
+  pools: PoolCard[][]
   settings: CardSettings
 }) {
   const { players, loaded } = usePlayers()
@@ -123,33 +124,39 @@ export default function RarestPage() {
   const { levels, loaded } = useCardLevels()
   const settings = useCardSettings()
   const rarest = useRarest()
-  const pool = useMemo(() => poolOf(levels), [levels])
+  const pools = usePools(levels)
+  const { list: categories, of: categoriesOf } = useCategories(levels, pools)
   const [level, setLevel] = useState<CardLevel>()
   const [rarities, setRarities] = useState<string[]>([]) // any of them; none chosen means all
   const [types, setTypes] = useState<string[]>([]) // all of them
+  const [chosenCategory, setCategory] = useState('')
   const [exact, setExact] = useState(false)
   if (!loaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
   const onlySigned = types.includes(SIGNED)
   const real = types.filter((t) => t !== SIGNED)
+  const category = categories.some((c) => c.id === chosenCategory) ? chosenCategory : '' // all of them
+  const inCategory = (levelId: number) => !category || categoriesOf(levelId).includes(category)
   const fits = ({ key }: OwnedCard) => {
     const card = parseCardKey(key)
-    return !!card && (!rarities.length || rarities.includes(card.rarity)) && real.every((t) => card.types.includes(t))
+    // A level chosen by itself is shown whatever its category.
+    return !!card && (!!level || inCategory(card.levelId)) && (!rarities.length || rarities.includes(card.rarity)) && real.every((t) => card.types.includes(t))
       // Signed cards always have a type, so without one chosen all of them fit.
       && (!exact || card.types.length === real.length || (onlySigned && !real.length))
   }
   const found = rarest === 'failed' ? 'failed' : rarest && (onlySigned ? rarest.signed : rarest.cards)
   const top = !Array.isArray(found) ? [] : onlySigned ? signedTiles(found.filter(fits)) : found.filter(fits).slice(0, SHOWN)
-  const view = { levels, pool, settings, view: JSON.stringify([rarities, types, exact]) }
+  const view = { levels, pools, settings, view: JSON.stringify([rarities, types, category, exact]) }
   return (
     <div className="flex flex-col gap-5">
+      {categories.length > 1 && !level && <CategoryChips categories={categories} chosen={category} onChoose={setCategory} />}
       <section className={panelCls}>
         <h2 className="text-white text-xl font-bold">{txt.findTitle}</h2>
         <p className="text-neutral-400 text-sm mt-1 mb-4">{txt.findNote}</p>
         <SearchField
           label={txt.findLevel} placeholder={txt.findPlaceholder} none={txt.findNoLevel} change={txt.findChange}
           chosen={level} onChoose={setLevel} idOf={(l) => l.levelId}
-          find={(q) => [...levels.values()].filter((l) => levelMatches(l, q))
+          find={(q) => [...levels.values()].filter((l) => inCategory(l.levelId) && levelMatches(l, q))
             .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))}
         >
           {(l) => <><span className="min-w-0 truncate">{l.name}</span><span className="text-neutral-400 text-xs shrink-0"><AuthorName handle={l.publisher} /></span></>}

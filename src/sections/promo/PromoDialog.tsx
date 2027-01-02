@@ -2,8 +2,9 @@ import { useState } from 'react'
 import BadgePill from '../../shared/BadgePill'
 import Money from '../../shared/currency/Money'
 import { useBadges } from '../../shared/badges'
-import { useCardLevels, type DrawnCard } from '../cards/data'
-import CardView from '../cards/CardView'
+import type { Boost } from '../cards/rules'
+import { BoostText, TimeLeft } from '../cards/packs/Boosts'
+import { usePackNames } from '../cards/data'
 import { Button, Dialog, inputCls } from '../cards/ui'
 import { redeem, type PromoReward } from './data'
 import { errorText, txt } from './text'
@@ -29,13 +30,13 @@ export default function PromoDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title={txt.menu} onClose={onClose} wide={!!reward?.cards.length}>
+    <Dialog title={txt.menu} onClose={onClose}>
       {reward ? (
         <div className="flex flex-col gap-4">
           <p className="text-emerald-400 font-medium">{txt.got}</p>
           {reward.urvai > 0 && <p className="text-white text-2xl font-bold"><Money n={reward.urvai} /></p>}
           {reward.badge && <Badge id={reward.badge} />}
-          {reward.cards.length > 0 && <Cards cards={reward.cards} />}
+          {reward.boost && <Boosted boost={reward.boost} />}
           <div><Button onClick={() => setReward(null)}>{txt.another}</Button></div>
         </div>
       ) : (
@@ -62,17 +63,12 @@ function Badge({ id }: { id: string }) {
   return <div className="flex items-center gap-3 text-neutral-300 text-sm">{txt.gotBadge}: <BadgePill badge={badge} /></div>
 }
 
-function Cards({ cards }: { cards: DrawnCard[] }) {
-  const { levels } = useCardLevels()
+function Boosted({ boost }: { boost: Boost }) {
+  const names = usePackNames(boost.packs)
   return (
-    <div>
-      <p className="text-neutral-300 text-sm mb-3">{txt.gotPacks}</p>
-      <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-        {cards.map((c) => {
-          const level = levels.get(c.levelId)
-          return level && <CardView key={c.id} card={c} copyId={c.id} level={level} />
-        })}
-      </div>
+    <div className="text-sm text-neutral-300">
+      <p className="text-white text-lg font-bold"><BoostText effect={boost} /></p>
+      <p>{names || txt.allPacks} · {txt.left} <TimeLeft until={boost.until} /></p>
     </div>
   )
 }

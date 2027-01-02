@@ -5,10 +5,15 @@ import NumberField from '../../shared/NumberField'
 import Spinner from '../../shared/Spinner'
 import { useBadges, type Badge } from '../../shared/badges'
 import { Button, Dialog, Select, inputCls } from '../cards/ui'
-import { PROMO_PACKS_MAX, PROMO_URVAI_MAX, cleanCode, createCode, deleteCode, setCodeActive, usePromoCodes, type PromoCode } from './data'
+import { readOffer, type Offer } from '../cards/rules'
+import { useCardLevels, useCardPacks, useCardSettings, usePackNames } from '../cards/data'
+import { BoostText } from '../cards/packs/Boosts'
+import BoostFields from '../cards/admin/BoostFields'
+import { PROMO_URVAI_MAX, cleanCode, createCode, isEmpty, deleteCode, setCodeActive, usePromoCodes, type PromoCode } from './data'
 import { errorText, txt } from './text'
 
-const EMPTY = { code: '', urvai: 0, packs: 0, badge: '', maxUses: '', expires: '' }
+const NO_BOOST: Offer = { discount: 0, times: {}, packs: [], hours: 24 }
+const EMPTY = { code: '', urvai: 0, boost: NO_BOOST, badge: '', maxUses: '', expires: '' }
 const LETTERS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789' // without the ones that look alike
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => LETTERS[n % LETTERS.length]).join('')
 const dateTime = (ms: number) => new Date(ms).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' })
@@ -22,6 +27,9 @@ export default function PromoAdmin() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [now] = useState(Date.now)
+  const { levels, loaded } = useCardLevels()
+  const sets = useCardPacks(levels)
+  const settings = useCardSettings()
 
   const set = (patch: Partial<typeof EMPTY>) => { setForm((f) => ({ ...f, ...patch })); setError('') }
 
@@ -32,11 +40,10 @@ export default function PromoAdmin() {
     try {
       const code = cleanCode(form.code)
       if (!code) throw new Error('promo-code')
-      if (!form.urvai && !form.packs && !form.badge) throw new Error('promo-empty')
+      const gives = { urvai: Math.min(PROMO_URVAI_MAX, Math.round(form.urvai)), boost: readOffer(form.boost), badge: form.badge || null }
+      if (isEmpty(gives)) throw new Error('promo-empty')
       await createCode(code, {
-        urvai: Math.min(PROMO_URVAI_MAX, Math.round(form.urvai)),
-        packs: Math.min(PROMO_PACKS_MAX, Math.round(form.packs)),
-        badge: form.badge || null,
+        ...gives,
         maxUses: form.maxUses ? Math.max(1, Math.round(Number(form.maxUses))) : null,
         expiresAt: form.expires ? new Date(form.expires).getTime() : null,
       })
@@ -66,7 +73,6 @@ export default function PromoAdmin() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className={field}>{txt.urvai}<NumberField key={`u${saves}`} label={txt.urvai} value={form.urvai} onChange={(urvai) => set({ urvai })} /></div>
-          <div className={field}>{txt.packs}<NumberField key={`p${saves}`} label={txt.packs} value={form.packs} onChange={(packs) => set({ packs })} /></div>
           <Select label={txt.badge} value={form.badge} onChange={(badge) => set({ badge })}
             options={[['', txt.noBadge], ...badges.map((b): [string, string] => [b.id, b.name])]} />
           <label className={field}>
@@ -78,6 +84,11 @@ export default function PromoAdmin() {
             <input type="datetime-local" value={form.expires} onChange={(e) => set({ expires: e.target.value })} className={`${inputCls} scheme-dark`} />
           </label>
         </div>
+        <section>
+          <h2 className="text-white font-semibold">{txt.boost}</h2>
+          <p className="text-neutral-500 text-xs mb-3">{txt.boostHint}</p>
+          {loaded && sets.loaded && <BoostFields key={saves} offer={form.boost} onChange={(boost) => set({ boost })} packs={sets.packs} events={sets.events} settings={settings} now={now} />}
+        </section>
         <div className="flex items-center gap-3">
           <Button type="submit" look="good" disabled={busy}>{txt.create}</Button>
           {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
@@ -94,6 +105,7 @@ export default function PromoAdmin() {
 
 function Row({ promo, badge, now }: { promo: PromoCode; badge: Badge | undefined; now: number }) {
   const [asking, setAsking] = useState(false)
+  const names = usePackNames(promo.boost?.packs ?? [])
   const [error, setError] = useState('')
   const run = (work: Promise<void>) => work.then(() => setError(''), (e) => setError(errorText(e)))
   const expired = promo.expiresAt !== null && promo.expiresAt <= now
@@ -103,7 +115,8 @@ function Row({ promo, badge, now }: { promo: PromoCode; badge: Badge | undefined
         <p className={`font-mono font-semibold break-all ${promo.active && !expired ? 'text-white' : 'text-neutral-500'}`}>{promo.code}</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-300">
           {promo.urvai > 0 && <Money n={promo.urvai} />}
-          {promo.packs > 0 && <span>{txt.packsN(promo.packs)}</span>}
+          {promo.boost && <span><BoostText effect={promo.boost} /> ({names || txt.allPacks}, {txt.hours(promo.boost.hours)})</span>}
+          {isEmpty(promo) && <span className="text-amber-400">{txt.givesNothing}</span>}
           {badge && <BadgePill badge={badge} />}
         </div>
         <p className="text-xs text-neutral-500">

@@ -1,27 +1,25 @@
 import { useMemo, useState } from 'react'
-import { RARITIES, type PoolCard } from '../rules'
-import type { CardLevel } from '../data'
+import { RARITIES } from '../rules'
+import type { CardLevel, FullPack } from '../data'
 import { cardsN, txt } from '../text'
 import { Dialog } from '../ui'
 import CardView from '../CardView'
 import { percent, type PackOdds } from './odds'
-import type { PackLook } from './packs'
 
 // Everything a pack can hold: a button for every rarity, rarest first, and the cards of
 // the chosen one by their place on the list, each with its chance for one drawn card.
-export default function PackCards({ pack, pool, levels, odds, onClose }: {
-  pack: PackLook
-  pool: PoolCard[]
+export default function PackCards({ pack, levels, odds, onClose }: {
+  pack: FullPack
   levels: Map<number, CardLevel>
   odds: PackOdds
   onClose: () => void
 }) {
   const groups = useMemo(() => RARITIES.map((rarity) => ({
     rarity,
-    cards: pool.filter((c) => c.rarity === rarity.id)
+    cards: pack.pool.filter((c) => c.rarity === rarity.id)
       .flatMap((c) => levels.get(c.levelId) ?? [])
       .sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity) || a.name.localeCompare(b.name)),
-  })).filter((g) => g.cards.length > 0).reverse(), [pool, levels])
+  })).filter((g) => g.cards.length > 0).reverse(), [pack.pool, levels])
   const [chosen, setChosen] = useState<string>()
   const group = groups.find((g) => g.rarity.id === chosen) ?? groups[0]
 

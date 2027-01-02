@@ -1,7 +1,8 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { CARDS_REGION, isRarity, readSettings } from './rules'
-import { cardRef, getCaller, recount, settingsRef } from './store'
+import { loadPacks } from './packAdmin'
+import { cardRef, getCaller, packsRef, recount, refuse, settingsRef } from './store'
 
 // What staff can set on a card, with the check for each field. `null` clears a
 // field. To let staff edit something new, add it here and in the card editor.
@@ -17,12 +18,24 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   releaseDate: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v),
 }
 
+// A level that isn't on the LTCL, with what the list would say about it. Null when something is wrong.
+function readCustom(raw: unknown) {
+  const c = (raw ?? {}) as Record<string, unknown>
+  const name = (v: unknown) => (typeof v === 'string' && v.trim().length <= 60 ? v.trim() : null)
+  const creators = Array.isArray(c.creators) && c.creators.length <= 50 ? c.creators.map(name) : [null]
+  const custom = { name: name(c.name), publisher: name(c.publisher), verifier: name(c.verifier), creators: creators.filter(Boolean), isNong: c.isNong === true }
+  return custom.name && custom.publisher !== null && custom.verifier !== null && !creators.includes(null) ? custom : null
+}
+
 /**
  * Save card contents and rarities (administrators, list admins and list
  * moderators). Only the fields that are sent change. A new rarity applies to
  * cards drawn from now on; owned cards carry their own rarity.
  *
- * Client: httpsCallable(cardFunctions, 'saveCards')({ cards: [{ levelId, rarity, … }] })
+ * With `custom` a card is of a level that staff added themselves. `added` says that it is a new one,
+ * and into which category it goes, if any.
+ *
+ * Client: httpsCallable(cardFunctions, 'saveCards')({ cards: [{ levelId, rarity, custom?, … }], added?: { category: id | null } })
  */
 export const saveCards = onCall({ region: CARDS_REGION }, async (request) => {
   const caller = await getCaller(request)
@@ -32,10 +45,10 @@ export const saveCards = onCall({ region: CARDS_REGION }, async (request) => {
     throw new HttpsError('invalid-argument', 'bad-cards')
   }
 
-  const batch = db.batch()
+  const patches: Record<string, unknown>[] = []
   for (const item of list as Record<string, unknown>[]) {
     const levelId = item?.levelId
-    if (typeof levelId !== 'number' || !Number.isSafeInteger(levelId) || levelId <= 0) {
+    if (typeof levelId !== 'number' || !Number.isSafeInteger(levelId) || levelId <= 0 || levelId >= 1e12) {
       throw new HttpsError('invalid-argument', 'bad-cards')
     }
     const patch: Record<string, unknown> = { levelId, updatedAt: Date.now(), updatedBy: caller.uid }
@@ -47,9 +60,29 @@ export const saveCards = onCall({ region: CARDS_REGION }, async (request) => {
       // Then it is no longer the one approved in the workshop (designs.ts).
       if (field === 'image' || field === 'imageFull') patch.pictures = { ...(patch.pictures as object), [field]: null }
     }
-    batch.set(cardRef(levelId), patch, { merge: true })
+    if (item.custom !== undefined) {
+      patch.custom = readCustom(item.custom)
+      if (!patch.custom) throw new HttpsError('invalid-argument', 'bad-level')
+    }
+    patches.push(patch)
   }
-  await batch.commit()
+
+  const { added } = request.data
+  await db.runTransaction(async (tx) => {
+    for (const { levelId } of patches.filter((p) => p.custom)) {
+      const [level, card] = await tx.getAll(db.collection('levels').doc(String(levelId)), cardRef(levelId as number))
+      if (level.exists) throw refuse('level-on-list')
+      if (!card.data()?.custom !== !!added) throw refuse(added ? 'level-exists' : 'no-level')
+    }
+    const all = added?.category ? await loadPacks(tx) : null
+    if (all) {
+      const category = all.categories.find((c) => c.id === added.category)
+      if (!category) throw refuse('no-category')
+      category.cards = [...new Set([...category.cards, ...patches.map((p) => p.levelId as number)])]
+      tx.set(packsRef, all)
+    }
+    for (const patch of patches) tx.set(cardRef(patch.levelId as number), patch, { merge: true })
+  })
   return { saved: list.length }
 })
 
@@ -120,7 +153,7 @@ export const fillCardInfo = onCall({ region: CARDS_REGION, timeoutSeconds: 120 }
       const song = records.find((r) => r.song?.song_name)?.song
       if (!have.description && description) patch.description = description.slice(0, 300)
       // A NONG level plays a different song than the one the game lists.
-      if (!have.songName && song?.song_name && !level.data()?.isNong) {
+      if (!have.songName && song?.song_name && !(level.data() ?? have.custom)?.isNong) {
         patch.songName = [song.artist_name, song.song_name].filter(Boolean).join(' - ').slice(0, 120)
       }
     }

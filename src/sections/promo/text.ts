@@ -1,4 +1,4 @@
-import { errorText as cardsErrorText, plural } from '../cards/text'
+import { errorText as cardsErrorText } from '../cards/text'
 
 // Every text of the promo codes.
 export const txt = {
@@ -8,17 +8,21 @@ export const txt = {
   using: 'Tikrinama…',
   another: 'Įvesti kitą kodą',
   got: 'Kodas panaudotas. Gavai:',
-  gotPacks: 'Kortos iš pakelių (jau tavo kolekcijoje)',
+  allPacks: 'Visiems pakeliams',
+  left: 'liko',
   gotBadge: 'Ženkliukas profiliui',
 
   // Administrators
   tab: 'Promo kodai',
-  about: 'Kodą kiekvienas narys gali panaudoti vieną kartą: paspaudęs savo profilio nuotrauką ir pasirinkęs „Promo kodas“. Urvai pridedami prie papildomų, pakeliai atidaromi iš karto.',
+  about: 'Kodą kiekvienas narys gali panaudoti vieną kartą: paspaudęs savo profilio nuotrauką ir pasirinkęs „Promo kodas“. Urvai pridedami prie papildomų, o nuolaida ar didesni šansai pradeda galioti iš karto.',
   code: 'Kodas',
   codeHint: 'Nuo 3 iki 32 raidžių, skaičių, - arba _. Didžiosios ir mažosios raidės nesiskiria.',
   random: 'Sugalvoti',
   urvai: 'Urvai',
-  packs: 'Nemokami pakeliai',
+  boost: 'Nuolaida ir didesni šansai',
+  boostHint: 'Nebūtina. Laikas pradedamas skaičiuoti, kai žmogus panaudoja kodą.',
+  hours: (n: number) => `${n} val.`,
+  givesNothing: 'Nieko neduoda, nes pakelių kodai nebedalija',
   badge: 'Ženkliukas',
   noBadge: 'Be ženkliuko',
   maxUses: 'Kiek žmonių gali panaudoti',
@@ -35,7 +39,6 @@ export const txt = {
   remove: 'Ištrinti',
   removeConfirm: (code: string) => `Ištrinti kodą ${code}? Jau gauti dalykai žmonėms liks. Sukūrus tokį patį kodą iš naujo, visi galės jį panaudoti dar kartą.`,
   refused: 'Kodų perskaityti nepavyko. Gali būti, kad duomenų bazės taisyklės dar neįdiegtos.',
-  packsN: (n: number) => plural(n, 'pakelis', 'pakeliai', 'pakelių'),
 }
 
 const errors: Record<string, string> = {

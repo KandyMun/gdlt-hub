@@ -62,12 +62,19 @@
   box-shadow: inset 0 calc(-8 * var(--p)) 0 rgb(255 255 255 / 0.06);
 }
 .pack-frame img {
-  width: calc(118 * var(--p));
+  max-width: calc(190 * var(--p));
+  height: calc(118 * var(--p));
+  object-fit: contain;
   filter: drop-shadow(0 calc(6 * var(--p)) calc(10 * var(--p)) rgb(0 0 0 / 0.5));
 }
 .pack-name {
   margin-top: calc(18 * var(--p));
   width: min-content; /* one word per line */
+  flex-shrink: 0;
+  overflow-wrap: break-word; /* a word too long for the frame goes on below */
+  max-height: 4.6em; /* four lines */
+  padding-bottom: 0.2em; /* room for the tails of letters */
+  overflow: hidden;
   max-width: 94%;
   font-size: calc(33 * var(--p));
   font-weight: 800;
@@ -81,17 +88,4 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: rgb(255 255 255 / 0.72);
-}
-.pack-badge {
-  position: absolute;
-  top: calc(6 * var(--p));
-  right: calc(18 * var(--p));
-  padding: calc(4 * var(--p)) calc(11 * var(--p));
-  border-radius: 99px;
-  background: linear-gradient(100deg, #8d8d99, #f1f1f6 50%, #a3a3af);
-  color: #1b1b20;
-  font-size: calc(13 * var(--p));
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }

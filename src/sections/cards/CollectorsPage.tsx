@@ -1,8 +1,9 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../../shared/Avatar'
 import { AuthorName } from '../../shared/AuthorLink'
 import Spinner from '../../shared/Spinner'
-import { useCardLevels, usePlayers } from './data'
+import { idsIn, useCardLevels, usePlayers, usePools } from './data'
 import { txt } from './text'
 import { panelCls } from './ui'
 
@@ -11,9 +12,10 @@ import { panelCls } from './ui'
 export default function CollectorsPage() {
   const { players, loaded } = usePlayers()
   const { levels, loaded: levelsLoaded } = useCardLevels()
+  const pools = usePools(levels)
+  const obtainable = useMemo(() => [...idsIn(pools)], [pools])
   if (!loaded || !levelsLoaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
-  const obtainable = [...levels.values()].filter((l) => l.onList && l.rarity)
   return (
     <div className={`${panelCls} max-w-3xl mx-auto`}>
       <h1 className="text-white text-xl font-bold mb-3">{txt.collectorsTitle}</h1>
@@ -41,7 +43,7 @@ export default function CollectorsPage() {
                   </Link>
                 </td>
                 <td className="py-2 text-right tabular-nums">
-                  {obtainable.filter((l) => p.levels[l.levelId]).length}/{obtainable.length}
+                  {obtainable.filter((id) => p.levels[id]).length}/{obtainable.length}
                 </td>
                 <td className="py-2 text-right tabular-nums hidden sm:table-cell">{p.packsOpened}</td>
                 <td className="py-2 text-right tabular-nums text-white font-semibold">{p.score.toLocaleString('lt-LT')}</td>

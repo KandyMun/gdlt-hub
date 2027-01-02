@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.8.4] - 2027-01-02
+
+### Pridėta
+- Pakelių gali būti keli: kiekvienas turi savo kortas, kainą ir išvaizdą. Pakelių puslapyje tarp jų pereinama rodyklėmis.
+- Pakeliuose gali būti ne tik LTCL lygių kortos, bet ir kitokios.
+- Kortos suskirstytos į kategorijas, o kiekvienos kategorijos surinkimas kolekcijoje ir profilyje rodomas atskirai. Kategorija matosi tik tada, kai jos kortų galima ištraukti.
+- Kolekcijoje ir „Kortų paieškoje“ kortas galima filtruoti pagal kategoriją.
+- Riboto laiko renginiai: pakeliai su nuolaida arba didesni šansai gauti pasirinktus retumus ir tipus. Pakelių puslapyje ir ant atidarymo mygtukų matosi perbraukta sena kaina, nauja kaina ir nuolaidos dydis, taip pat pasikeitę šansai ir kiek laiko liko.
+- Kai kurių renginių metu prisijungę nariai gauna dovaną: urvų, nuolaidą arba didesnius šansus. Ji pridedama automatiškai, o apie ją praneša langelis ekrano kampe.
+
+### Pakeista
+- Kolekcijos viršuje ratukas rodo, kiek kortų jau surinkta, o turimas, trūkstamas, visas ir mėgstamiausias kortas galima perjungti mygtukais su jų skaičiumi.
+- Promo kodai vietoj pakelių gali duoti nuolaidą arba didesnius šansus ribotam laikui.
+- Mistinės kortos, kortos su autografu ir retesnės nei 1 iš 100 000 parodomos su savo animacija net praleidus visas kitas.
+
+### Pataisyta
+- Autografas ant kortos visada yra savo vietoje. Anksčiau, kol ant kortos nebuvo užvesta pelė, jis galėjo būti pasislinkęs žemiau arba visai nesimatyti.
+
 ## [v0.8.3.4.6] - 2027-01-02
 
 ### Pakeista

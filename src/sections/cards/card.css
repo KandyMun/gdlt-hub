@@ -199,8 +199,10 @@
 .gc-marks > div {
   position: absolute;
 }
+/* One over the other: a moving picture has a still copy of itself (special/Picture.tsx). */
 .gc-marks :is(img, video, canvas) {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   max-width: none;

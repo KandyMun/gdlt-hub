@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  CARD_TYPES, cardKey, cardPoints, cleanTypes, exactChance, hasSpecialCard, sellValue, stackPoints,
+  CARD_TYPES, cardKey, cardPoints, cleanTypes, bestChance, hasSpecialCard, sellValue, stackPoints,
   type CardId, type CardSettings, type CopyRef, type PoolCard,
 } from './rules'
 import { AuthorNames } from '../../shared/AuthorLink'
 import Money from '../../shared/currency/Money'
-import { day, deleteCopies, extraCopies, isVintage, partingOrder, sellCopies, setFavorite, shownCopy, typeNames, type CardLevel, type Stack } from './data'
+import { day, deleteCopies, extraCopies, isLive, isVintage, partingOrder, sellCopies, setFavorite, shownCopy, typeNames, type CardLevel, type Stack } from './data'
 import { oneIn, percent } from './packs/odds'
 import { cardsAcc, errorText, txt } from './text'
 import { Button, Dialog, RarityName } from './ui'
@@ -86,11 +86,11 @@ function PartWith({ stack, shown, picked, title, confirm, note, yes, value, afte
 
 // One card up close. The type buttons show how any combination would look, owned
 // or not; so do the signs under them, one for each combination, coloured for the owned ones.
-export default function CardDialog({ level, first, stacks, pool, settings, mine, ownerUid, deleteFrom, onClose }: {
+export default function CardDialog({ level, first, stacks, pools, settings, mine, ownerUid, deleteFrom, onClose }: {
   level: CardLevel
   first: CardId
   stacks: Stack[]
-  pool: PoolCard[] // everything packs hold, for the chance
+  pools: PoolCard[][] // what each pack holds, for the chance
   settings: CardSettings
   mine: boolean // whether these are the visitor's own cards
   ownerUid: string | undefined // set when the owner may also change them here
@@ -106,7 +106,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
   const stack = stacks.find((s) => s.key === key)
   const copy = stack?.copies.find((c) => c.id === copyId) ?? (stack && shownCopy(stack))
   const vintage = isVintage(card, level)
-  const chance = exactChance(pool, settings, card)
+  const chance = bestChance(pools, settings, card)
   const autograph = copy?.signed && level.autographs[copy.signed.id]
   const toDraw = Object.entries(level.autographs).filter(([, a]) => a.open && a.given < a.run && signs(a, card))
   // Cards that can be drawn now carry the level's current rarity.
@@ -124,7 +124,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
     return (
       <Replay
         card={{ ...card, key, id: copy.id, signed: copy.signed, isNew: false, isNewLevel: false }}
-        level={level} pool={pool} settings={settings} onClose={() => setReplaying(false)}
+        level={level} pools={pools} settings={settings} onClose={() => setReplaying(false)}
       />
     )
   }
@@ -161,7 +161,7 @@ export default function CardDialog({ level, first, stacks, pool, settings, mine,
             {chance > 0 && toDraw.map(([id, a]) => (
               <p key={id} className="text-amber-300/90">{txt.signedLeft(a.run - a.given, a.run)} <AuthorNames handles={[a.by, ...(a.others ?? [])]} /></p>
             ))}
-            {!level.onList && <p className="text-neutral-500">{txt.removed}</p>}
+            {!isLive(level) && <p className="text-neutral-500">{txt.removed}</p>}
           </div>
 
           <div className="flex flex-wrap gap-2 justify-center">

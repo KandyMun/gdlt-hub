@@ -1,12 +1,14 @@
 import { randomInt } from 'crypto'
-import type { Transaction } from 'firebase-admin/firestore'
+import type { DocumentData, Transaction } from 'firebase-admin/firestore'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { db } from '../firebase'
 import { jointOf } from '../joint'
 import { CARDS_REGION, OPEN_MAX, cardKey, drawCard, hasSpecialCard, isRarity, readSettings, type CardId, type PoolCard } from './rules'
+import { LTCL, isPackId, levelsIn, readPacks, type CardPack, type CardPacks } from './packRules'
+import { boostsOf, forAll, priceAfter, raisedChances, readBoosts, together } from './boosts'
 import { loadAutographs, mayBeSigned } from './autographs'
 import { signedTypes } from './design'
-import { Collection, cardRef, getCaller, loadSettings, newCopyId, refuse, settingsRef } from './store'
+import { Collection, cardRef, getCaller, loadSettings, newCopyId, packsRef, playerRef, refuse, settingsRef } from './store'
 
 const RANGE = 2 ** 47
 const rand = () => randomInt(RANGE) / RANGE
@@ -19,43 +21,47 @@ interface LevelDoc {
 }
 
 interface Drawn {
+  pack: CardPack
+  price: number // of one pack, for this player now
   cards: CardId[]
   keys: string[] // of the stacks to load: every card as it was drawn, and as it is if it gets an autograph
   signable: number[] // levels some of whose drawn cards may be signed
   remember: () => Promise<void> // to be called once the cards are given out
 }
 
+// The cards each pack can hold now. A card has to have a rarity, and its level has to be on the LTCL or be
+// one that staff added.
+export function poolsOf({ packs, categories }: CardPacks, defs: Map<string, DocumentData>, levels: Map<string, unknown>): Map<string, PoolCard[]> {
+  const cards: PoolCard[] = [...defs]
+    .filter(([id, d]) => isRarity(d.rarity) && (levels.has(id) || d.custom))
+    .map(([id, d]) => ({ levelId: Number(id), rarity: d.rarity, hasAnimation: hasSpecialCard(d) }))
+  return new Map(packs.map((p) => {
+    const holds = levelsIn(p, { categories }, (id) => levels.has(String(id)))
+    return [p.id, cards.filter((c) => holds(c.levelId))]
+  }))
+}
+
+// A boost still counts this long after its end (ms), because the player may have seen it when pressing.
+const GRACE = 10_000
+
 // Decides which cards come out of `count` packs. Nothing is given to anyone yet.
-export async function drawPacks(count: number): Promise<Drawn> {
+async function drawPacks(count: number, packId: string, uid: string): Promise<Drawn> {
   // Everything that can be read at the same time is, because each trip to the
   // database is time the player waits.
-  const [defs, settingsDoc] = await Promise.all([jointOf('cards'), settingsRef.get()])
+  const [defs, onList, [settingsDoc, packsDoc, player]] = await Promise.all([jointOf('cards'), jointOf('levels'), db.getAll(settingsRef, packsRef, playerRef(uid))])
   const settings = readSettings(settingsDoc.data())
-  let pool: PoolCard[] = [...defs]
-    .filter(([, d]) => isRarity(d.rarity))
-    .map(([id, d]) => ({ levelId: Number(id), rarity: d.rarity, hasAnimation: hasSpecialCard(d) }))
-
-  // Draw, then check that the drawn levels are still on the LTCL. A level that
-  // was removed from the list leaves the pool and its place is drawn again.
-  const total = settings.packSize * count
-  const drawn: CardId[] = []
-  const levels = new Map<number, LevelDoc>()
-  while (drawn.length < total) {
-    const batch: CardId[] = []
-    for (let i = drawn.length; i < total; i++) {
-      const card = drawCard(pool, settings, rand)
-      if (!card) throw refuse('no-cards')
-      batch.push(card)
-    }
-    const unknown = [...new Set(batch.map((c) => c.levelId))].filter((id) => !levels.has(id))
-    if (unknown.length) {
-      const docs = await db.getAll(...unknown.map((id) => db.collection('levels').doc(String(id))))
-      docs.forEach((d, i) => { if (d.exists) levels.set(unknown[i], d.data() as LevelDoc) })
-    }
-    const gone = new Set(unknown.filter((id) => !levels.has(id)))
-    pool = pool.filter((c) => !gone.has(c.levelId))
-    drawn.push(...batch.filter((c) => !gone.has(c.levelId)))
-  }
+  const all = readPacks(packsDoc.data(), settings.packPrice)
+  const pack = all.packs.find((p) => p.id === packId)
+  if (!pack) throw refuse('no-pack')
+  const pool = poolsOf(all, defs, onList).get(packId)!
+  const now = Date.now()
+  const { discount, times } = together(boostsOf([...forAll(all.events, now), ...readBoosts(player.data()?.boosts)], packId, now - GRACE))
+  const chances = raisedChances(settings, pool, times)
+  const drawn = Array.from({ length: settings.packSize * count }, () => {
+    const card = drawCard(pool, chances, rand)
+    if (!card) throw refuse('no-cards')
+    return card
+  })
 
   const remember = async () => {
     // Remember what the level looked like, so the card can still be shown if the
@@ -63,7 +69,9 @@ export async function drawPacks(count: number): Promise<Drawn> {
     const known = new Map([...defs].map(([id, d]) => [Number(id), d.lastSeen as LevelDoc | undefined]))
     const writer = db.batch()
     let changed = false
-    for (const [id, lv] of levels) {
+    for (const id of new Set(drawn.map((c) => c.levelId))) {
+      const lv = onList.get(String(id)) as LevelDoc | undefined
+      if (!lv) continue // one that staff added
       const lastSeen = {
         name: lv.name ?? '',
         publisher: lv.publisher ?? '',
@@ -80,7 +88,7 @@ export async function drawPacks(count: number): Promise<Drawn> {
   const autographs = new Map([...defs].map(([id, d]) => [Number(id), d.autographs]))
   const signable = drawn.filter((c) => mayBeSigned(c, autographs.get(c.levelId)))
   return {
-    cards: drawn, keys: [...drawn, ...signable.map(asSigned)].map(cardKey), signable: signable.map((c) => c.levelId), remember,
+    pack, price: priceAfter(pack.price, discount), cards: drawn, keys: [...drawn, ...signable.map(asSigned)].map(cardKey), signable: signable.map((c) => c.levelId), remember,
   }
 }
 
@@ -88,7 +96,7 @@ const asSigned = (card: CardId): CardId => ({ ...card, types: signedTypes(card.t
 
 // Puts drawn cards into a loaded collection as `count` opened packs. It still reads, so it goes
 // before anything the transaction writes.
-export async function addDrawn(tx: Transaction, mine: Collection, { cards, signable }: Drawn, count: number, now: number) {
+async function addDrawn(tx: Transaction, mine: Collection, { cards, signable }: Drawn, count: number, now: number) {
   const autographs = await loadAutographs(tx, signable, { ...mine.owner, at: now })
   mine.openedPacks(count)
   const added = cards.map((drawn) => {
@@ -107,23 +115,31 @@ export async function addDrawn(tx: Transaction, mine: Collection, { cards, signa
 }
 
 /**
- * Buy and open one pack, or `count` of them. Which cards come out is decided here,
+ * Buy and open one pack, or `count` of the same ones. Which cards come out is decided here,
  * with the server's random numbers, and paid for in the same transaction: either
- * all of the packs are opened or none.
+ * all of the packs are opened or none. `price` is what the player saw for one pack: nobody pays
+ * more than that.
  *
- * Client: httpsCallable(cardFunctions, 'openCardPack')({ count })
+ * Client: httpsCallable(cardFunctions, 'openCardPack')({ count, pack: id, price })
  */
 export const openCardPack = onCall({ region: CARDS_REGION }, async (request) => {
   const count: unknown = request.data?.count ?? 1
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > OPEN_MAX) {
     throw new HttpsError('invalid-argument', 'bad-count')
   }
+  const packId: unknown = request.data?.pack ?? LTCL
+  if (!isPackId(packId)) throw refuse('no-pack')
 
-  const [caller, drawn] = await Promise.all([getCaller(request), drawPacks(count)])
+  const uid = request.auth?.uid
+  if (!uid) throw new HttpsError('unauthenticated', 'sign-in')
+  const [caller, drawn] = await Promise.all([getCaller(request), drawPacks(count, packId, uid)])
+  if (!drawn.pack.shown) throw refuse('no-pack')
+  const seen: unknown = request.data?.price
+  if (typeof seen === 'number' && drawn.price > seen) throw refuse('price-changed')
   const result = await db.runTransaction(async (tx) => {
     const now = Date.now()
     const mine = await Collection.load(tx, caller.uid, caller.username, loadSettings(tx), drawn.keys, now)
-    mine.pay(mine.settings.packPrice * count)
+    mine.pay(drawn.price * count)
     const before = mine.points
     const cards = await addDrawn(tx, mine, drawn, count, now)
     mine.save()

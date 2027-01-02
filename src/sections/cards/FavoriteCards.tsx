@@ -1,13 +1,13 @@
 import { useMemo, useState, type ComponentProps } from 'react'
 import { cardPoints } from './rules'
-import { asShown, poolOf, shownCopy, useCardLevels, useCardSettings, useStacks, type Stack } from './data'
+import { asShown, shownCopy, useCardLevels, useCardSettings, usePools, useStacks, type Stack } from './data'
 import { txt } from './text'
 import CardView from './CardView'
 import CardDialog from './CardDialog'
 
 // A favorite up close. Its window shows which versions of the level are owned, so the whole
 // collection is needed; until it loads, only the card itself counts.
-function OpenedCard({ uid, card, ...rest }: { uid: string; card: Stack } & Pick<ComponentProps<typeof CardDialog>, 'mine' | 'level' | 'pool' | 'settings' | 'onClose'>) {
+function OpenedCard({ uid, card, ...rest }: { uid: string; card: Stack } & Pick<ComponentProps<typeof CardDialog>, 'mine' | 'level' | 'pools' | 'settings' | 'onClose'>) {
   const { stacks, loaded } = useStacks(uid)
   return (
     <CardDialog
@@ -28,7 +28,7 @@ export default function FavoriteCards({ uid, isOwner }: { uid: string; isOwner: 
     () => stacks.filter((s) => levels.has(s.levelId)).sort((a, b) => cardPoints(settings, asShown(b)) - cardPoints(settings, asShown(a))),
     [stacks, levels, settings],
   )
-  const pool = useMemo(() => poolOf(levels), [levels])
+  const pools = usePools(levels)
   if (!loaded || !stacksLoaded || (best.length === 0 && !isOwner)) return null
 
   const opened = best.find((s) => s.key === open)
@@ -48,7 +48,7 @@ export default function FavoriteCards({ uid, isOwner }: { uid: string; isOwner: 
         ))}
       </div>
       {opened && (
-        <OpenedCard uid={uid} card={opened} mine={isOwner} level={levels.get(opened.levelId)!} pool={pool} settings={settings} onClose={() => setOpen('')} />
+        <OpenedCard uid={uid} card={opened} mine={isOwner} level={levels.get(opened.levelId)!} pools={pools} settings={settings} onClose={() => setOpen('')} />
       )}
     </section>
   )

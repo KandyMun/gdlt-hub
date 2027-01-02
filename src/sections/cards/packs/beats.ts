@@ -22,9 +22,12 @@ export const beatsOf = (card: DrawnCard): string[] => [
 // click. `slow`: stays longer. `quick`: only passes by.
 export type Pace = 'hand' | 'slow' | 'quick'
 const HAND = ['legendary', 'mythic']
+const RARE = 1 / 100_000 // less likely than this
 const SLOW = 1 / 1000 // less likely than this
+// A card that is always shown, even when everything is skipped. Special ones have a show of their own.
+export const mustShow = (card: DrawnCard, chance: number) => !!card.signed || card.rarity === 'mythic' || (chance > 0 && chance < RARE)
 export function paceOf(card: DrawnCard, chance: number): Pace {
-  if (HAND.includes(card.rarity) || card.types.length > 1 || card.types.includes(SPECIAL) || card.signed) return 'hand'
+  if (mustShow(card, chance) || HAND.includes(card.rarity) || card.types.length > 1 || card.types.includes(SPECIAL) || card.signed) return 'hand'
   return card.isNew && chance < SLOW ? 'slow' : 'quick'
 }
 

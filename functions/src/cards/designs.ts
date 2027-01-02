@@ -93,7 +93,7 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
       tx.get(ref),
       tx.get(db.collection('levels').doc(String(levelId))),
       id === undefined ? tx.get(designs.where('authorUid', '==', caller.uid).select().limit(DESIGNS_MAX)) : null,
-      autograph ? tx.get(cardRef(levelId)) : null,
+      tx.get(cardRef(levelId)),
     ])
     if (id !== undefined) {
       if (!old.exists) throw refuse('no-design')
@@ -104,12 +104,13 @@ export const saveCardDesign = onCall({ region: CARDS_REGION }, async (request) =
     now = Math.max(Date.now(), (old.data()?.updatedAt ?? 0) + 1)
     const author = id === undefined || old.data()?.authorUid === caller.uid ? caller
       : { uid: old.data()!.authorUid as string, username: old.data()!.authorName as string }
-    if (!level.exists) throw refuse('no-level')
+    const info = level.data() ?? card.data()?.custom // or one that staff added
+    if (!info) throw refuse('no-level')
     if (mine && mine.size >= DESIGNS_MAX) throw refuse('too-many-designs')
     if (autograph) {
-      if (!maySign(level.data()!, await namesOf(author))) throw refuse('not-your-level')
-      if (old.data()?.status === 'approved' || card?.data()?.autographs?.[ref.id]) throw refuse('autograph-final')
-      if (submit && autograph.type === 'special' && !hasSpecialCard(card?.data() ?? {})) throw refuse('no-special')
+      if (!maySign(info, await namesOf(author))) throw refuse('not-your-level')
+      if (old.data()?.status === 'approved' || card.data()?.autographs?.[ref.id]) throw refuse('autograph-final')
+      if (submit && autograph.type === 'special' && !hasSpecialCard(card.data() ?? {})) throw refuse('no-special')
     }
     tx.set(ref, {
       authorUid: author.uid,
@@ -238,7 +239,7 @@ export const shareCardDesign = onCall({ region: CARDS_REGION }, async (request) 
       if (uid !== caller.uid && !user.data()?.bot) {
         tx.set(inviteRef(ref.id, uid), {
           userId: uid, type: 'card-design-shared', commenterUsername: caller.username,
-          postId: ref.id, postTitle: String(level.data()?.name ?? d.levelId), commentPreview: '',
+          postId: ref.id, postTitle: String(level.data()?.name ?? card.data()?.custom?.name ?? d.levelId), commentPreview: '',
           createdAt: Date.now(), read: false,
         })
       }

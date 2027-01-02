@@ -65,7 +65,7 @@ export const CARD_TYPES: CardType[] = [
 // ─── Settings ────────────────────────────────────────────────────────────────
 
 export interface CardSettings {
-  packPrice: number
+  packPrice: number // of the LTCL pack until it is first saved among the packs (packRules.ts)
   packSize: number
   startBalance: number // what a new player begins with
   refillAmount: number // daily currency added every `refillSeconds`…

@@ -26,7 +26,7 @@ function Info({ card, copyId, level, full }: { card: CardId; copyId: string | un
   const song = songOf(level)
   return (
     <div className="gc-info">
-      {!full && <div className="gc-mark" aria-hidden="true">LTCL</div>}
+      {!full && !level.custom && <div className="gc-mark" aria-hidden="true">LTCL</div>}
       <div className="gc-name" style={{ fontSize: `calc(${nameSize} * var(--u))` }}>{level.name}</div>
       <div className="gc-meta">
         {song && <div>♪ {song}</div>}
@@ -42,7 +42,7 @@ function Info({ card, copyId, level, full }: { card: CardId; copyId: string | un
   )
 }
 
-const Place = ({ level }: { level: CardLevel }) => <div className="gc-place">{level.placement ? `#${level.placement}` : '–'}</div>
+const Place = ({ level }: { level: CardLevel }) => <div className="gc-place">{level.placement ? `#${level.placement}` : level.custom ? null : '–'}</div>
 
 // What a card had before it became a full one, on its way out: the texts slide down, and the
 // small picture, if the full one is another, fades. The movements are in card.css, "Unfolding".

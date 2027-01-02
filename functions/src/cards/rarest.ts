@@ -2,11 +2,13 @@ import { onCall } from 'firebase-functions/v2/https'
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { db } from '../firebase'
 import { jointOf } from '../joint'
-import { CARDS_REGION, exactChance, hasSpecialCard, isRarity, parseCardKey, readSettings, type Copy, type PoolCard, type Signed } from './rules'
-import { settingsRef } from './store'
+import { CARDS_REGION, parseCardKey, readSettings, type Copy, type Signed } from './rules'
+import { bestChance, categoriesOf, readPacks } from './packRules'
+import { poolsOf } from './packs'
+import { packsRef, settingsRef } from './store'
 
-// Different cards of every rarity with every combination of types. The site filters them by
-// both and shows as many: whatever is chosen, its rarest cards are then among them.
+// Different cards of every category and rarity with every combination of types. The site filters them by
+// all of these and shows as many: whatever is chosen, its rarest cards are then among them.
 const SHOWN = 60
 // Every card of every player is thousands of documents, and the database counts each one it reads. So
 // the list isn't always the newest (ms):
@@ -64,18 +66,19 @@ async function readCards(player: QueryDocumentSnapshot, now: number): Promise<vo
 }
 
 async function findRarest(players: QueryDocumentSnapshot[]): Promise<Rarest> {
-  const [settingsDoc, defs, levels] = await Promise.all([
-    settingsRef.get(),
+  const [[settingsDoc, packsDoc], defs, levels] = await Promise.all([
+    db.getAll(settingsRef, packsRef),
     jointOf('cards'),
     jointOf('levels'),
   ])
   const settings = readSettings(settingsDoc.data())
-  const pool: PoolCard[] = [...defs]
-    .filter(([id, d]) => levels.has(id) && isRarity(d.rarity))
-    .map(([id, d]) => ({ levelId: Number(id), rarity: d.rarity, hasAnimation: hasSpecialCard(d) }))
+  const all = readPacks(packsDoc.data(), settings.packPrice)
+  const held = poolsOf(all, defs, levels)
+  const pools = all.packs.filter((p) => p.shown).map((p) => held.get(p.id)!)
+  const categories = categoriesOf(all, (id) => levels.has(String(id)))
   const names: Rarest['players'] = players.map((d) => [d.id, String(d.data().username ?? '')])
 
-  const found = new Map<string, { chance: number; kind: string; owners: { player: number; count: number; drawnAt: number }[] }>()
+  const found = new Map<string, { chance: number; kinds: string[]; owners: { player: number; count: number; drawnAt: number }[] }>()
   const signed = new Map<string, Rarest['signed'][number][1]>()
   players.forEach(({ id }, player) => {
     for (const [key, count, drawnAt, marks] of lastRead.get(id)?.cards ?? []) {
@@ -83,7 +86,7 @@ async function findRarest(players: QueryDocumentSnapshot[]): Promise<Rarest> {
       if (!card) continue
       if (marks.length) signed.set(key, [...(signed.get(key) ?? []), ...marks.map((s): [number, string, number] => [player, s.id, s.n])])
       let entry = found.get(key)
-      if (!entry) found.set(key, entry = { chance: exactChance(pool, settings, card), kind: `${card.rarity} ${card.types}`, owners: [] })
+      if (!entry) found.set(key, entry = { chance: bestChance(pools, settings, card), kinds: ['', ...categories(card.levelId)].map((c) => `${c} ${card.rarity} ${card.types}`), owners: [] })
       entry.owners.push({ player, count, drawnAt })
     }
   })
@@ -91,10 +94,10 @@ async function findRarest(players: QueryDocumentSnapshot[]): Promise<Rarest> {
   const cards = [...found]
     .filter(([, { chance }]) => chance > 0) // packs no longer hold the others
     .sort((a, b) => a[1].chance - b[1].chance || a[0].localeCompare(b[0]))
-    .filter(([, { kind }]) => {
-      const n = (taken.get(kind) ?? 0) + 1
-      taken.set(kind, n)
-      return n <= SHOWN
+    .filter(([, { kinds }]) => {
+      const wanted = kinds.filter((kind) => (taken.get(kind) ?? 0) < SHOWN)
+      for (const kind of wanted) taken.set(kind, (taken.get(kind) ?? 0) + 1)
+      return wanted.length > 0
     })
     .map(([key, { owners }]): Rarest['cards'][number] => (
       [key, owners.sort((a, b) => a.drawnAt - b.drawnAt).map((o) => [o.player, o.count])] // who drew it first
@@ -104,7 +107,7 @@ async function findRarest(players: QueryDocumentSnapshot[]): Promise<Rarest> {
 
 /**
  * The cards that are the hardest to draw among those that somebody has, with their
- * owners, for every rarity and combination of types, and all that have an autograph. Anyone may ask, also without signing in.
+ * owners, for every category, rarity and combination of types, and all that have an autograph. Anyone may ask, also without signing in.
  *
  * Client: httpsCallable(cardFunctions, 'rarestCards')()
  */

@@ -55,7 +55,7 @@ const lt = {
   currency_set_save: 'Išsaugoti',
   currency_set_saved: 'Išsaugota.',
   currency_set_failed: 'Nepavyko išsaugoti.',
-  home_packs_desc: 'Atidaryk pakelius ir rink LTCL lygių kortas.',
+  home_packs_desc: 'Atidaryk pakelius ir rink kortas.',
   notif_card_trade_offer: ' siūlo tau kortų mainus',
   notif_card_trade_accepted: ' priėmė tavo kortų mainus',
   notif_card_trade_declined: ' atmetė tavo kortų mainus',

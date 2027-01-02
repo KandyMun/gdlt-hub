@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where, type DocumentSnapshot, type QuerySnapshot } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
+import { useAuth } from '../../shared/AuthContext'
 import { cardFunctions, db } from '../../shared/firebase'
 import { liveDoc, liveJoint, liveList, useLive } from '../../shared/live'
 import { uploadDaily } from '../../shared/dailyUpload'
@@ -8,9 +9,10 @@ import { levelThumbnailUrl } from '../../shared/aredl'
 import { play } from '../../shared/sounds/sounds'
 import { useLtclLevels, type LtclLevel } from '../ltcl/ltclLevels'
 import {
-  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, cleanTypes, hasSpecialCard, isRarity, parseCardKey, readSettings,
-  type CardId, type CardSettings, type Copy, type CopyRef, type PointChange, type PoolCard, type Signed,
+  SELL_MAX, CARD_TYPES, DEFAULT_SETTINGS, cleanTypes, hasSpecialCard, isRarity, levelsIn, parseCardKey, readPacks, categoriesOf, LTCL, NONE, forAll, giftsNow, isGift, readBoosts, readSettings,
+  type Boost, type CardId, type CardPack, type CardPacks, type CardSettings, type Category, type Copy, type CopyRef, type Gift, type PointChange, type PoolCard, type Signed, type SiteEvent,
 } from './rules'
+import { txt } from './text'
 import { readSignNames, type Autograph, type SignNames } from './special/design'
 
 // Everything the cards section reads from and sends to Firebase. Reads are live;
@@ -27,6 +29,9 @@ export interface MadeBy {
   others?: string[] // who made it together with the author; missing in the first ones
 }
 
+// What staff write about a level they add themselves; for the others the LTCL knows it.
+export type CustomLevel = Pick<LtclLevel, 'name' | 'publisher' | 'creators' | 'verifier' | 'isNong'>
+
 // What staff saved for a level (`cards/{levelId}`).
 interface CardDef {
   levelId: number
@@ -40,6 +45,8 @@ interface CardDef {
   songName?: string | null
   releaseDate?: string | null
   description?: string | null
+  // The level itself, when it isn't on the LTCL and staff added it.
+  custom?: CustomLevel | null
   // The level as it was when last drawn, for levels deleted from the LTCL.
   lastSeen?: Pick<LtclLevel, 'name' | 'publisher' | 'thumbnail' | 'youtubeId'>
 }
@@ -52,7 +59,8 @@ export interface CardLevel {
   creators: string[]
   verifier: string
   placement: number | null
-  onList: boolean // still on the LTCL
+  onList: boolean // on the LTCL now
+  custom: boolean // not from the LTCL, added by staff
   rarity: string | null // null: not in packs
   levelImages: string[] // the level's own pictures to try, best first
   customImage: string | null // chosen for its cards…
@@ -67,17 +75,19 @@ export interface CardLevel {
   description: string | null
 }
 
-function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef | undefined): CardLevel {
-  const base = level ?? def?.lastSeen
+export function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef | undefined): CardLevel {
+  const info = level ?? def?.custom
+  const base: CardDef['lastSeen'] = level ?? (def?.custom ? { ...def.custom, thumbnail: null, youtubeId: null } : def?.lastSeen)
   const youtube = base?.youtubeId
   return {
     levelId,
     name: base?.name || String(levelId),
     publisher: base?.publisher ?? '',
-    creators: level?.creators ?? [],
-    verifier: level?.verifier ?? '',
+    creators: info?.creators ?? [],
+    verifier: info?.verifier ?? '',
     placement: level?.placement ?? null,
     onList: !!level,
+    custom: !level && !!def?.custom,
     rarity: isRarity(def?.rarity) ? def.rarity : null,
     levelImages: [
       base?.thumbnail,
@@ -92,7 +102,7 @@ function toCardLevel(levelId: number, level: LtclLevel | undefined, def: CardDef
     pictures: def?.pictures ?? null,
     autographs: def?.autographs ?? {},
     songName: def?.songName ?? null,
-    isNong: !!level?.isNong,
+    isNong: !!info?.isNong,
     releaseDate: def?.releaseDate ?? null,
     description: def?.description ?? null,
   }
@@ -109,15 +119,15 @@ function combinations(hasAnimation: boolean): string[][] {
 const SETS = [combinations(false), combinations(true)]
 export const typeSets = (level: CardLevel) => SETS[Number(hasSpecialCard(level))]
 
-// Autographs that are still in packs, those with the fewest left first. One whose cards are all
+// Autographs that are still in a pack, those with the fewest left first. One whose cards are all
 // given out is among them a little longer, at the end.
 export interface Signable { id: string; level: CardLevel; autograph: Autograph; left: number }
 const STAYS = 2 * 24 * 60 * 60 * 1000 // ms after the last card
 const lastGot = (a: Autograph) => Math.max(0, ...Object.values(a.got ?? {}).map((g) => g.at))
-const signedOn = (level: CardLevel): Signable[] => (!level.onList || !level.rarity ? [] : Object.entries(level.autographs)
+const signedOn = (level: CardLevel): Signable[] => Object.entries(level.autographs)
   .filter(([, a]) => a.open && (a.given < a.run || Date.now() - lastGot(a) < STAYS))
-  .map(([id, autograph]) => ({ id, level, autograph, left: autograph.run - autograph.given })))
-export const signableOf = (levels: Map<number, CardLevel>) => [...levels.values()].flatMap(signedOn)
+  .map(([id, autograph]) => ({ id, level, autograph, left: autograph.run - autograph.given }))
+export const signableOf = (levels: Map<number, CardLevel>, pool: PoolCard[]) => pool.flatMap((c) => signedOn(levels.get(c.levelId)!))
   .sort((a, b) => Number(!a.left) - Number(!b.left) || a.left - b.left)
 
 // The pictures to try for a card, best first. A card without one of its own shows the other.
@@ -126,8 +136,8 @@ export function imagesOf(l: CardLevel, full = false): string[] {
   return [...own.filter((x) => x !== null), ...l.levelImages]
 }
 
-// Every LTCL level, plus deleted ones that still exist as cards. Ordered by
-// placement, deleted ones last. `now`: for staff who edit them.
+// Every LTCL level by its placement, then by name those that staff added and deleted ones that still
+// exist as cards. `now`: for staff who edit them.
 const cardDefs = liveJoint('cards', (all) => new Map(all.map(([id, d]) => [Number(id), d as CardDef])))
 
 const NO_LEVELS = new Map<number, CardLevel>()
@@ -138,18 +148,124 @@ export function useCardLevels(now = false) {
     if (!loaded || !defs) return { levels: NO_LEVELS, loaded: false }
     const byId = new Map<number, CardLevel>()
     for (const l of levels) byId.set(l.levelId, toCardLevel(l.levelId, l, defs.get(l.levelId)))
-    for (const [id, def] of defs) if (!byId.has(id)) byId.set(id, toCardLevel(id, undefined, def))
+    const others = [...defs].flatMap(([id, def]) => (byId.has(id) ? [] : [toCardLevel(id, undefined, def)]))
+    for (const l of others.sort((a, b) => a.name.localeCompare(b.name))) byId.set(l.levelId, l)
     return { levels: byId, loaded: true }
   }, [levels, loaded, defs])
 }
 
-// The cards that can be drawn from packs now, in the form the rules work with.
-export const poolOf = (levels: Map<number, CardLevel>): PoolCard[] =>
-  [...levels.values()].flatMap((l) =>
-    l.onList && l.rarity ? [{ levelId: l.levelId, rarity: l.rarity, hasAnimation: hasSpecialCard(l) }] : [])
 
 const cardSettings = liveDoc(() => doc(db, 'cardSettings', 'main'), (snap) => readSettings(snap.data()))
 export const useCardSettings = (): CardSettings => useLive(cardSettings()) ?? DEFAULT_SETTINGS
+
+// ─── Packs ───────────────────────────────────────────────────────────────────
+
+// Whether packs can hold the level's cards, once it has a rarity.
+export const isLive = (level: CardLevel) => level.onList || level.custom
+
+// A pack with the cards it can give now, in the form the rules work with.
+export interface FullPack extends CardPack { pool: PoolCard[] }
+
+const cardPacks = liveDoc(() => doc(db, 'cardSettings', 'packs'), (snap) => snap.data() ?? {})
+export function useCardPacks(levels: Map<number, CardLevel>) {
+  const raw = useLive(cardPacks())
+  const { packPrice } = useCardSettings()
+  return useMemo(() => {
+    const all = readPacks(raw, packPrice)
+    const packs = all.packs.map((p): FullPack => ({ ...p, pool: poolOf(p, all, levels) }))
+    return { packs, categories: all.categories, events: all.events, loaded: raw !== undefined }
+  }, [raw, packPrice, levels])
+}
+export function poolOf(pack: Pick<CardPack, 'categories' | 'cards'>, sets: Pick<CardPacks, 'categories'>, levels: Map<number, CardLevel>): PoolCard[] {
+  const holds = levelsIn(pack, sets, (id) => !!levels.get(id)?.onList)
+  return [...levels.values()].flatMap((l) => (
+    l.rarity && isLive(l) && holds(l.levelId) ? [{ levelId: l.levelId, rarity: l.rarity, hasAnimation: hasSpecialCard(l) }] : []))
+}
+
+// The time now, which moves on by itself when the next of these moments (ms) comes.
+function useNowAt(moments: number[]): number {
+  const [now, setNow] = useState(Date.now)
+  const next = Math.min(...moments.filter((at) => at > now))
+  useEffect(() => {
+    if (next === Infinity) return
+    // Longer waits than about 24 days don't work; it then simply looks again.
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2 ** 31 - 1, Math.max(0, next - Date.now())))
+    return () => clearTimeout(timer)
+  }, [next, now])
+  return now
+}
+
+// The boosts of packs that the visitor has now: those that events have for everybody, and their own.
+export type ActiveBoost = Boost & { mine: boolean }
+export function useBoosts(events: SiteEvent[]): ActiveBoost[] {
+  const { player } = usePlayer(useAuth().user?.uid)
+  const own = useMemo(() => readBoosts(player?.boosts), [player?.boosts])
+  const now = useNowAt([...events.flatMap((e) => [e.from, e.until]), ...own.map((b) => b.until)])
+  return useMemo(() => [
+    ...forAll(events, now).map((b) => ({ ...b, mine: false })), ...own.map((b) => ({ ...b, mine: true })),
+  ].filter((b) => b.until > now), [events, own, now])
+}
+
+// Events that haven't ended, the one that begins first in front.
+export function useEventsAhead(events: SiteEvent[]) {
+  const now = useNowAt(events.flatMap((e) => [e.from, e.until]))
+  return { now, events: events.filter((e) => e.until > now).sort((a, b) => a.from - b.from) }
+}
+export const saveEvent = action<{ event: Omit<SiteEvent, 'id'> } | { remove: string }, { ok: true }>('saveCardBoost')
+
+// Ids of the events that have something for this member now, which they haven't got yet.
+export function useGiftsWaiting(uid: string): string[] {
+  const raw = useLive(cardPacks())
+  const events = useMemo(() => readPacks(raw, 0).events.filter(isGift), [raw])
+  const { player, loaded } = usePlayer(uid)
+  const now = useNowAt(events.flatMap((e) => [e.from, e.until]))
+  return loaded ? giftsNow(events, player?.gotFrom ?? [], now).map((e) => e.id) : []
+}
+export const claimGifts = action<void, { gifts: Gift[] }>('claimEventGifts')
+
+// The picture on a pack; those without their own have the usual one.
+export const packPicture = (picture: string | null) => picture ?? `${import.meta.env.BASE_URL}loadingWheel.png`
+
+// The names of some packs in one line.
+export function usePackNames(ids: string[]): string {
+  return readPacks(useLive(cardPacks()), 0).packs.filter((p) => ids.includes(p.id)).map((p) => p.name).join(', ')
+}
+
+// What each of the packs that players can open holds. A card's chance is the one in the pack where it
+// is the easiest to get (`bestChance`).
+export function usePools(levels: Map<number, CardLevel>): PoolCard[][] {
+  const { packs } = useCardPacks(levels)
+  return useMemo(() => packs.filter((p) => p.shown).map((p) => p.pool), [packs])
+}
+export const idsIn = (pools: PoolCard[][]) => new Set(pools.flat().map((c) => c.levelId))
+
+// The categories that have any cards players can get, by which they can follow and filter theirs: each
+// with the levels it has in packs. `of` gives the ids of the ones that a level is in.
+export interface CategoryView {
+  id: string
+  name: string
+  picture: string | null // of its pack: the one that holds only this category, or else the first with it
+  levelIds: number[]
+}
+export function useCategories(levels: Map<number, CardLevel>, pools: PoolCard[][]): { list: CategoryView[]; of: (levelId: number) => string[] } {
+  const { categories, packs } = useCardPacks(levels)
+  return useMemo(() => {
+    const holding = (id: string) => packs.filter((p) => p.shown && p.categories.includes(id))
+    const pictureOf = (id: string) => (holding(id).find((p) => p.categories.length === 1) ?? holding(id)[0])?.picture ?? null
+    const of = categoriesOf({ categories }, (id) => !!levels.get(id)?.onList)
+    const held = new Map<string, number[]>()
+    for (const levelId of idsIn(pools)) for (const id of of(levelId)) held.set(id, [...(held.get(id) ?? []), levelId])
+    const list = [{ id: LTCL, name: 'LTCL' }, ...categories, { id: NONE, name: txt.noCategory }]
+      .flatMap(({ id, name }) => (held.has(id) ? [{ id, name, picture: pictureOf(id), levelIds: held.get(id)! }] : []))
+    return { list, of }
+  }, [categories, packs, levels, pools])
+}
+
+export const saveCardPack = action<{ pack: Omit<CardPack, 'id'> & { id?: string } } | { remove: string } | { order: string[] }, { id: string | null }>('saveCardPack')
+export const saveCategory = action<{ category: Omit<Category, 'id'> & { id?: string } } | { remove: string }, { id: string | null }>('saveCardCategory')
+export const deleteCustomLevel = action<{ levelId: number }, { ok: true }>('deleteCustomLevel')
+
+// ─── Settings ────────────────────────────────────────────────────────────────
 
 // The names that staff gave to members for signing cards, by the member's id.
 const signNames = liveDoc(() => doc(db, 'cardSettings', 'names'), (snap) => readSignNames(snap.data()))
@@ -178,6 +294,8 @@ export interface CardPlayer {
   score: number
   levels: Record<string, number> // copies per level
   packsOpened: number
+  boosts?: unknown // see `useBoosts`
+  gotFrom?: string[] // events whose gifts they have
   recent?: { key: string; id: string; signed?: Signed }[] // drawn last, the newest first; missing until the next pack
 }
 
@@ -429,7 +547,7 @@ export const isExtra = (c: DrawnCard) => !c.isNew && !c.signed
 
 export const setCardName = action<{ username: string; name: string } | { uid: string; name: string; remove: true }, { ok: true }>('setCardName')
 
-export const openPack = action<{ count: number }, {
+export const openPack = action<{ count: number; pack: string; price: number }, {
   cards: DrawnCard[]
   balance: number
   points?: { before: number; after: number } // of the whole collection
@@ -473,9 +591,10 @@ export async function sellCopies(cards: CopyRef[]): Promise<number> {
 export const deleteCopies = (uid: string, cards: CopyRef[]) => inParts(cards, (part) => deleteCards({ uid, cards: part }))
 
 export type CardPatch = { levelId: number } & Partial<
-  Pick<CardDef, 'rarity' | 'image' | 'imageFull' | 'animation' | 'songName' | 'releaseDate' | 'description'>
+  Pick<CardDef, 'rarity' | 'image' | 'imageFull' | 'animation' | 'songName' | 'releaseDate' | 'description' | 'custom'>
 >
-export const saveCards = action<{ cards: CardPatch[] }, { saved: number }>('saveCards')
+// `added`: these are new levels, which go into that category.
+export const saveCards = action<{ cards: CardPatch[]; added?: { category: string | null } }, { saved: number }>('saveCards')
 export const saveSettings = action<{ settings: CardSettings }, { settings: CardSettings }>('saveCardSettings')
 export const fillInfo = action<{ levelIds: number[] }, { filled: number; failed: number[] }>('fillCardInfo')
 

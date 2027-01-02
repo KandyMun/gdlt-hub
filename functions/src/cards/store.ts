@@ -2,6 +2,7 @@ import { randomInt } from 'crypto'
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import { db, SUPER_ADMIN_UID } from '../firebase'
+import { BOOSTS_MAX, readBoosts, type Boost } from './boosts'
 import {
   RARITIES, parseCardKey, readSettings, refill, stackPoints,
   type CardId, type CardSettings, type Copy, type CopyRef, type Signed,
@@ -11,10 +12,14 @@ import {
 // these functions can write it (see "LTCL cards" in firestore.rules).
 //
 //   cards/{levelId}                   what staff set: rarity, picture, texts; and what they
-//                                     approved (designs.ts), also autographs (autographs.ts)
+//                                     approved (designs.ts), also autographs (autographs.ts);
+//                                     `custom`: the level itself, when it isn't on the LTCL (staff.ts)
 //   cardSettings/main                 prices, odds, multipliers
+//   cardSettings/packs                the packs, their prices and contents, events that are on or planned
+//                                     (boosts.ts), and categories of cards (packRules.ts)
 //   cardSettings/names                other names members have on the LTCL (names.ts)
-//   cardPlayers/{uid}                 currency, points, copies per level, the last drawn cards
+//   cardPlayers/{uid}                 currency, points, copies per level, the last drawn cards, their own boosts,
+//                                     and which events gave them their gifts
 //   cardPlayers/{uid}/stacks/{key}    owned cards; the copies of one card share a
 //                                     document and are listed in `copies`
 //   cardTrades/{id}                   trade offers
@@ -22,6 +27,7 @@ import {
 //   cardStats/rarestByTypes           the rarest cards anyone has (rarest.ts); not read directly
 
 export const settingsRef = db.collection('cardSettings').doc('main')
+export const packsRef = db.collection('cardSettings').doc('packs')
 export const cardRef = (levelId: number) => db.collection('cards').doc(String(levelId))
 export const playerRef = (uid: string) => db.collection('cardPlayers').doc(uid)
 export const stackRef = (uid: string, key: string) => playerRef(uid).collection('stacks').doc(key)
@@ -120,6 +126,8 @@ export class Collection {
     private levels: Record<string, number>,
     private packsOpened: number,
     private recent: Drew[] | undefined, // missing until the next pack
+    private boosts: Boost[],
+    public gotFrom: string[], // ids of the events whose gifts they have (gifts.ts)
     private stacks: Map<string, Stack | null>,
   ) {}
 
@@ -140,6 +148,7 @@ export class Collection {
       username || p.username || '', p.createdAt ?? now,
       wallet.balance, wallet.earned, wallet.refillAt,
       p.score ?? 0, { ...(p.levels ?? {}) }, p.packsOpened ?? 0, p.recent,
+      readBoosts(p.boosts).filter((b) => b.until > now), p.gotFrom ?? [],
       new Map(unique.map((k, i) => [k, stackDocs[i].exists ? (stackDocs[i].data() as Stack) : null])),
     )
   }
@@ -228,6 +237,10 @@ export class Collection {
     this.recent = [...kept, ...(this.recent ?? [])].slice(0, DREW)
   }
 
+  boost(boost: Boost): void {
+    this.boosts = [...this.boosts, boost].slice(-BOOSTS_MAX)
+  }
+
   openedPacks(count: number): void {
     this.packsOpened += count
   }
@@ -250,6 +263,8 @@ export class Collection {
       levels: this.levels,
       packsOpened: this.packsOpened,
       ...(this.recent && { recent: this.recent }),
+      ...(this.boosts.length && { boosts: this.boosts }),
+      ...(this.gotFrom.length && { gotFrom: this.gotFrom }),
     })
   }
 }

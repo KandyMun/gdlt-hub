@@ -5,7 +5,7 @@ import { AuthorNames } from '../../../shared/AuthorLink'
 import { useCan } from '../../../shared/permissions'
 import Spinner from '../../../shared/Spinner'
 import { hasSpecialCard } from '../rules'
-import { useCardLevels, useSignNames, type CardLevel } from '../data'
+import { isLive, useCardLevels, useSignNames, type CardLevel } from '../data'
 import { errorText } from '../text'
 import { Button, panelCls } from '../ui'
 import CardView from '../CardView'
@@ -96,7 +96,7 @@ export default function WorkshopPage() {
 
   if (!loaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
-  const listed = [...levels.values()].filter((l) => l.onList)
+  const listed = [...levels.values()].filter(isLive)
   const find = (q: string) => listed
     .filter((l) => l.name.toLowerCase().includes(q) || String(l.levelId).startsWith(q))
     .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)))

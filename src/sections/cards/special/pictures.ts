@@ -17,6 +17,29 @@ export interface Uploaded {
   cut: 'sides' | 'ends' | null // what doesn't fit: left and right, or top and bottom
 }
 
+async function shrunk(file: File, picture: ImageBitmap, scale: number): Promise<File> {
+  if (scale >= 1) return file
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(picture.width * scale))
+  canvas.height = Math.max(1, Math.round(picture.height * scale))
+  const pen = canvas.getContext('2d')
+  if (!pen) return file
+  pen.imageSmoothingQuality = 'high'
+  pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9))
+  return blob && blob.size < file.size ? new File([blob], `picture.${blob.type.slice(6)}`, { type: blob.type }) : file
+}
+
+// The picture in the middle of a pack (packs/pack.css), twice as big as it is ever shown.
+const PACK_PIXELS = 640
+export async function uploadPackPicture(file: File, uid: string): Promise<string> {
+  const picture = PICTURE_FILES.split(',').includes(file.type) && await createImageBitmap(file).catch(() => null)
+  if (!picture) throw new Error('type-still')
+  const sent = await shrunk(file, picture, PACK_PIXELS / Math.max(picture.width, picture.height))
+  picture.close()
+  return uploadCardMedia(sent, uid)
+}
+
 // Uploads a picture, made smaller first when it is bigger than a card can show: a collection
 // draws many of them at once.
 export async function uploadPicture(file: File, uid: string, version: Version): Promise<Uploaded> {
@@ -25,19 +48,7 @@ export async function uploadPicture(file: File, uid: string, version: Version): 
   const picture = await createImageBitmap(file).catch(() => { throw new Error('type-still') })
   const scale = Math.max(width / picture.width, height / picture.height) // to cover the place it is for
   const shape = picture.width / picture.height / (width / height)
-  let sent = file
-  if (scale < 1) {
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(picture.width * scale)
-    canvas.height = Math.round(picture.height * scale)
-    const pen = canvas.getContext('2d')
-    if (pen) {
-      pen.imageSmoothingQuality = 'high'
-      pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9))
-      if (blob && blob.size < file.size) sent = new File([blob], `picture.${blob.type.slice(6)}`, { type: blob.type })
-    }
-  }
+  const sent = await shrunk(file, picture, scale)
   picture.close()
   return {
     address: await uploadCardMedia(sent, uid),

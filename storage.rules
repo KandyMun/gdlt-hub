@@ -4,6 +4,8 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     // The profile of whoever uploads, from the database.
+    // Storage needs permission to read it, or it refuses every upload. `firebase deploy --only storage`
+    // offers to give it (answer yes), but only when this file has changed since the last deploy.
     function me() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
     // The hardcoded super-admin, as in firestore.rules.
     function isSuper() { return request.auth != null && request.auth.uid == "iG5pZlJrNYSyU7IONYNnoo3XFYp2"; }

@@ -1,18 +1,17 @@
 import { useState } from 'react'
-import Money from '../../../shared/currency/Money'
 import NumberField from '../../../shared/NumberField'
-import { CARD_TYPES, DEFAULT_SETTINGS, RARITIES, packSellValue, rarityOdds, readSettings, type CardSettings } from '../rules'
-import { poolOf, saveSettings, type CardLevel } from '../data'
+import { CARD_TYPES, DEFAULT_SETTINGS, RARITIES, rarityOdds, readSettings, type CardSettings, type PoolCard } from '../rules'
+import { saveSettings } from '../data'
 import { errorText, txt } from '../text'
 import { Button, panelCls } from '../ui'
 import { percent } from '../packs/odds'
 
-// Prices, odds and multipliers. The refill of the currency is set in the site's own
+// Odds, values and multipliers; the price of each pack is set with the pack (PacksTab.tsx). The refill of the currency is set in the site's own
 // administration (sections/admin/CurrencySection.tsx). The fields come from RARITIES and CARD_TYPES,
 // so a new rarity or type shows up here by itself.
-export default function SettingsForm({ saved, levels, justSaved, onSaved }: {
+export default function SettingsForm({ saved, pool, justSaved, onSaved }: {
   saved: CardSettings
-  levels: Map<number, CardLevel>
+  pool: PoolCard[] // of the LTCL pack, for the chances of the rarities
   justSaved: boolean
   onSaved: (v: boolean) => void
 }) {
@@ -27,14 +26,12 @@ export default function SettingsForm({ saved, levels, justSaved, onSaved }: {
     change({ types: { ...draft.types, [id]: { ...draft.types[id], ...patch } } })
 
   const clean = readSettings(draft)
-  const pool = poolOf(levels)
   const odds = rarityOdds(pool, clean)
-  const back = packSellValue(pool, clean)
 
-  // Back to the original values, except the currency's, which aren't on this page.
+  // Back to the original values, except what isn't on this page.
   function reset() {
-    const { startBalance, refillAmount, refillSeconds, refillCap } = saved
-    change({ ...DEFAULT_SETTINGS, startBalance, refillAmount, refillSeconds, refillCap })
+    const { packPrice, startBalance, refillAmount, refillSeconds, refillCap } = saved
+    change({ ...DEFAULT_SETTINGS, packPrice, startBalance, refillAmount, refillSeconds, refillCap })
     setVersion((v) => v + 1)
   }
 
@@ -49,21 +46,16 @@ export default function SettingsForm({ saved, levels, justSaved, onSaved }: {
     }
   }
 
-  const general: [keyof CardSettings, string, number?][] = [
-    ['packPrice', txt.sPrice], ['packSize', txt.sSize, 1],
-  ]
   const head = 'text-left text-xs font-normal text-neutral-500 pb-1 pr-2'
   return (
     <div key={version} className="flex flex-col gap-4">
       <section className={panelCls}>
         <h2 className="text-white font-semibold mb-3">{txt.sPacks}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-          {general.map(([key, label, min]) => (
-            <div key={key} className="text-xs text-neutral-400 flex flex-col gap-1">
-              {label}
-              <NumberField label={label} min={min} value={draft[key] as number} onChange={(v) => change({ [key]: v })} />
-            </div>
-          ))}
+          <div className="text-xs text-neutral-400 flex flex-col gap-1">
+            {txt.sSize}
+            <NumberField label={txt.sSize} min={1} value={draft.packSize} onChange={(packSize) => change({ packSize })} />
+          </div>
         </div>
       </section>
 
@@ -90,12 +82,7 @@ export default function SettingsForm({ saved, levels, justSaved, onSaved }: {
             ))}
           </tbody>
         </table>
-        {pool.length > 0 && (
-          <p className="text-neutral-400 text-sm mt-3">
-            {txt.sPackValue} <Money n={Math.round(back)} />. {txt.sPackPrice} <Money n={clean.packPrice} />.
-          </p>
-        )}
-        {pool.length > 0 && back >= clean.packPrice && <p className="text-amber-400 text-sm mt-1">{txt.sPackLoop}</p>}
+        <p className="text-neutral-400 text-sm mt-3">{txt.sChanceHint}</p>
       </section>
 
       <section className={panelCls}>

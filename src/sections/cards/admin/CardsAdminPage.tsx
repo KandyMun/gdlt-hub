@@ -3,34 +3,37 @@ import { Navigate } from 'react-router-dom'
 import { useCan } from '../../../shared/permissions'
 import { useIsAdmin } from '../../../shared/useIsAdmin'
 import Spinner from '../../../shared/Spinner'
-import { useCardLevels, useCardSettings } from '../data'
+import { useCardLevels, useCardPacks, useCardSettings } from '../data'
+import { LTCL } from '../rules'
 import { txt } from '../text'
 import CardsList from './CardsList'
 import NamesTab from './NamesTab'
 import OpeningPreview from './OpeningPreview'
+import PacksTab from './PacksTab'
 import PlayersTab from './PlayersTab'
 import SettingsForm from './SettingsForm'
 
 // Card staff tools. LTCL moderators and administrators set rarities and card
-// contents; prices, odds and deleting players' cards are for site administrators. The Cloud Functions
+// contents, and add levels and categories; packs, odds and deleting players' cards are for site administrators. The Cloud Functions
 // check the same thing again.
 export default function CardsAdminPage() {
   const canManage = useCan('manage_cards')
   const isAdmin = useIsAdmin()
   const { levels, loaded } = useCardLevels(true)
   const settings = useCardSettings()
-  const [tab, setTab] = useState<'cards' | 'settings' | 'preview' | 'names' | 'players'>('cards')
+  const sets = useCardPacks(levels)
+  const [tab, setTab] = useState<'cards' | 'packs' | 'settings' | 'preview' | 'names' | 'players'>('cards')
   // Kept here because the form starts over whenever the saved settings change.
   const [justSaved, setJustSaved] = useState(false)
 
   if (!canManage) return <Navigate to="/packs" replace />
-  if (!loaded) return <div className="flex justify-center py-20"><Spinner /></div>
+  if (!loaded || !sets.loaded) return <div className="flex justify-center py-20"><Spinner /></div>
 
   return (
     <div className="flex flex-col gap-4 max-w-4xl mx-auto">
       <h1 className="text-white font-bold text-xl">{txt.adminTitle}</h1>
       <div className="flex flex-wrap sm:gap-2 border-b border-neutral-800">
-        {([['cards', txt.adminCards], ['settings', txt.adminSettings], ['preview', txt.adminPreview], ['names', txt.adminNames], ['players', txt.adminPlayers]] as const).filter(([id]) => id !== 'players' || isAdmin).map(([id, label]) => (
+        {([['cards', txt.adminCards], ['packs', txt.adminPacks], ['settings', txt.adminSettings], ['preview', txt.adminPreview], ['names', txt.adminNames], ['players', txt.adminPlayers]] as const).filter(([id]) => id !== 'players' || isAdmin).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -43,8 +46,9 @@ export default function CardsAdminPage() {
           </button>
         ))}
       </div>
-      {tab === 'cards' && <CardsList levels={levels} settings={settings} />}
-      {tab === 'preview' && <OpeningPreview levels={levels} settings={settings} />}
+      {tab === 'cards' && <CardsList levels={levels} sets={sets} settings={settings} />}
+      {tab === 'packs' && (isAdmin ? <PacksTab levels={levels} sets={sets} settings={settings} /> : <p className="text-neutral-500 text-sm">{txt.packsOnlyAdmin}</p>)}
+      {tab === 'preview' && <OpeningPreview packs={sets.packs} levels={levels} settings={settings} />}
       {tab === 'names' && <NamesTab levels={levels} />}
       {tab === 'players' && isAdmin && <PlayersTab />}
       {tab === 'settings' && (isAdmin
@@ -52,7 +56,7 @@ export default function CardsAdminPage() {
           <SettingsForm
             key={JSON.stringify(settings)}
             saved={settings}
-            levels={levels}
+            pool={sets.packs.find((p) => p.id === LTCL)!.pool}
             justSaved={justSaved}
             onSaved={setJustSaved}
           />

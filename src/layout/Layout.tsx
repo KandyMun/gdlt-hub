@@ -18,6 +18,7 @@ import FreepostNav from '../sections/freepost/FreepostNav'
 import LtclNav from '../sections/ltcl/LtclNav'
 import CardsNav from '../sections/cards/CardsNav'
 import HomeNav from '../sections/home/HomeNav'
+import EventGifts from '../sections/cards/EventGifts'
 import PromoDialog from '../sections/promo/PromoDialog'
 import { txt as promoTxt } from '../sections/promo/text'
 import WalletBadge from '../shared/currency/WalletBadge'
@@ -226,6 +227,7 @@ export default function Layout() {
 
       <Outlet />
 
+      {user && <EventGifts key={user.uid} uid={user.uid} />}
       {showPromo && user && <PromoDialog onClose={() => setShowPromo(false)} />}
 
       {notifPost && (
