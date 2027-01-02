@@ -12,6 +12,9 @@ export * from './cards'
 // Promo codes for the whole site.
 export { redeemPromoCode } from './promo'
 
+// Comment counts and notifications of the freepost.
+export { onComment } from './freepost'
+
 // Public — set in functions/.env (DISCORD_CLIENT_ID=...)
 const DISCORD_CLIENT_ID = defineString('DISCORD_CLIENT_ID')
 // Secret — set via: firebase functions:secrets:set DISCORD_CLIENT_SECRET

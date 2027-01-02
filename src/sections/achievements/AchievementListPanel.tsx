@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '../../shared/i18n'
+import { safeLink } from '../../shared/links'
 import {
   addAchievement,
   updateAchievement,
@@ -137,9 +138,9 @@ function EntryRow({
         </div>
       ) : (
         <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-          {item.link ? (
+          {safeLink(item.link) ? (
             <a
-              href={item.link}
+              href={safeLink(item.link)}
               target="_blank"
               rel="noreferrer"
               className="text-white text-sm font-medium leading-snug hover:text-violet-300 hover:underline inline-flex items-center gap-1 w-fit"

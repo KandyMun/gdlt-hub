@@ -3,7 +3,7 @@ import LikeBar from './LikeBar'
 import { AuthorLink } from '../../shared/AuthorLink'
 import {
   collection, query, orderBy, onSnapshot,
-  addDoc, doc, updateDoc, increment, getDocs, where, deleteDoc,
+  doc, updateDoc, deleteDoc, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../shared/firebase'
 import { useAuth } from '../../shared/AuthContext'
@@ -11,6 +11,7 @@ import { useI18n } from '../../shared/i18n'
 import { useIsAdmin } from '../../shared/useIsAdmin'
 import { type Post } from './types'
 import { authorName } from './authorName'
+import { stamp, useCooldown } from './cooldown'
 
 interface Comment {
   id: string
@@ -39,6 +40,8 @@ export default function PostModal({ post: initialPost, onClose, scrollToComments
   const [text, setText] = useState('')
   const commentsRef = useRef<HTMLDivElement>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [cooldownLeft, restartCooldown] = useCooldown('comment')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
 
@@ -65,55 +68,29 @@ export default function PostModal({ post: initialPost, onClose, scrollToComments
   }, [scrollToComments])
 
   async function submitComment() {
-    if (!text.trim() || !user) return
+    if (!text.trim() || !user || submitting || cooldownLeft > 0) return
+    setError('')
     setSubmitting(true)
     const commenterUsername = profile?.username ?? user.email?.split('@')[0] ?? ''
-    await addDoc(collection(db, 'posts', post.id, 'comments'), {
+    // The comment count and the notifications follow on the server (functions/src/freepost).
+    const comment = doc(collection(db, 'posts', post.id, 'comments'))
+    const batch = writeBatch(db)
+    batch.set(comment, {
       text: text.trim(),
       authorId: user.uid,
       authorUsername: commenterUsername,
       createdAt: Date.now(),
     })
-    await updateDoc(doc(db, 'posts', post.id), { commentCount: increment(1) })
-    const preview = text.trim().slice(0, 80)
-    const now = Date.now()
-
-    if (user.uid !== post.authorId) {
-      await addDoc(collection(db, 'notifications'), {
-        type: 'comment',
-        userId: post.authorId,
-        postId: post.id,
-        postTitle: post.title,
-        commenterUsername,
-        commentPreview: preview,
-        createdAt: now,
-        read: false,
-      })
+    stamp(batch, user.uid, 'comment', `${post.id}/${comment.id}`)
+    try {
+      await batch.commit()
+      setText('')
+      restartCooldown()
+    } catch {
+      setError(t.post_comment_failed)
+    } finally {
+      setSubmitting(false)
     }
-
-    // Mention notifications for @username tags
-    const mentionedUsernames = [...new Set(
-      [...text.matchAll(/@([a-zA-Z0-9_]+)/g)].map((m) => m[1].toLowerCase())
-    )].filter((u) => u !== commenterUsername)
-
-    for (const username of mentionedUsernames) {
-      const snap = await getDocs(query(collection(db, 'users'), where('username', '==', username)))
-      if (snap.empty) continue
-      const mentionedUid = snap.docs[0].id
-      if (mentionedUid === user.uid) continue
-      await addDoc(collection(db, 'notifications'), {
-        type: 'mention',
-        userId: mentionedUid,
-        postId: post.id,
-        postTitle: post.title,
-        commenterUsername,
-        commentPreview: preview,
-        createdAt: now,
-        read: false,
-      })
-    }
-    setText('')
-    setSubmitting(false)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -136,7 +113,6 @@ export default function PostModal({ post: initialPost, onClose, scrollToComments
 
   async function handleDeleteComment(comment: Comment) {
     await deleteDoc(doc(db, 'posts', post.id, 'comments', comment.id))
-    await updateDoc(doc(db, 'posts', post.id), { commentCount: increment(-1) })
   }
 
   return (
@@ -248,14 +224,15 @@ export default function PostModal({ post: initialPost, onClose, scrollToComments
                 rows={2}
                 className="bg-neutral-800 text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500 placeholder:text-neutral-600 resize-none"
               />
+              {error && <p className="text-red-400 text-xs">{error}</p>}
               <div className="flex items-center justify-between">
                 <span className="text-neutral-600 text-xs">{text.length}/{MAX}</span>
                 <button
                   type="submit"
-                  disabled={submitting || !text.trim()}
+                  disabled={submitting || !text.trim() || cooldownLeft > 0}
                   className="bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-sm font-medium px-4 py-1.5 rounded-lg transition-colors"
                 >
-                  {submitting ? t.post_comment_posting : t.post_comment_button}
+                  {submitting ? t.post_comment_posting : cooldownLeft > 0 ? t.new_post_cooldown(cooldownLeft) : t.post_comment_button}
                 </button>
               </div>
             </>

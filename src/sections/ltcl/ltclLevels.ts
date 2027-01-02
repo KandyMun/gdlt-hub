@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
+import { isPicture } from '../../shared/dailyUpload'
 import { knownName } from '../../shared/userProfiles'
 
 // Placements past this are "Legacy" and worth 0 points.
@@ -13,7 +14,7 @@ export const LEVEL_THUMB_MAX = 2 * 1024 * 1024 // 2 MB
 // Validate + upload a custom level thumbnail to Storage; returns the URL.
 export async function uploadLevelThumbnail(file: File, uid: string): Promise<string> {
   if (file.size > LEVEL_THUMB_MAX) throw new Error('too-large')
-  if (!file.type.startsWith('image/')) throw new Error('type')
+  if (!isPicture(file.type)) throw new Error('type')
   const path = `level-thumbnails/${uid}/${Date.now()}_${file.name}`
   const r = ref(storage, path)
   await uploadBytes(r, file)
@@ -204,7 +205,12 @@ export function useLtclLevels() {
 
   useEffect(() => {
     return onSnapshot(collection(db, 'levels'), (snap) => {
-      const list = snap.docs.map((d) => d.data() as LtclLevel)
+      const list = snap.docs.map((d) => {
+        const level = d.data() as LtclLevel
+        // The rules can't look inside the records, and one broken record would take down every page with the list.
+        const records = Array.isArray(level.records) ? level.records.filter((r) => typeof r?.username === 'string') : []
+        return { ...level, records }
+      })
       list.sort(byPlacement)
       setLevels(list)
       setLoaded(true)

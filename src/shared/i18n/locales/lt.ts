@@ -248,6 +248,7 @@ const lt = {
   ltcl_edit_delete: 'Ištrinti lygį',
   ltcl_edit_confirm_delete: 'Visam laikui ištrinti šį lygį?',
   ltcl_edit_id_taken: 'Lygis su tokiu ID jau egzistuoja.',
+  ltcl_edit_err_link: (link: string) => `Tai nėra nuoroda: ${link}`,
   ltcl_edit_id_required: 'Reikalingas skaitinis lygio ID.',
   ltcl_edit_enjoyment_locked: 'Įvertinimą nustato rekordo autorius.',
   ltcl_edit_song_link: 'Dainos atsisiuntimo nuoroda',
@@ -347,7 +348,7 @@ const lt = {
   bounty_form_submit: 'Skelbti premiją',
   bounty_form_save: 'Išsaugoti pakeitimus',
   bounty_form_saving: 'Išsaugoma…',
-  bounty_form_err_amount: 'Atlygis turi būti bent 2 €.',
+  bounty_form_err_amount: 'Atlygis turi būti nuo 2 iki 10 000 €.',
   bounty_form_err_name: 'Būtina nurodyti lygio pavadinimą.',
   bounty_form_err_aredl: 'AREDL nuoroda turi prasidėti http:// arba https://.',
   bounty_form_err_generic: 'Kažkas nepavyko.',
@@ -413,6 +414,7 @@ const lt = {
   post_comment_placeholder: 'Parašykite komentarą…',
   post_comment_posting: 'Siunčiama…',
   post_comment_button: 'Komentuoti',
+  post_comment_failed: 'Komentaro išsiųsti nepavyko. Pabandykite po kelių sekundžių.',
 
   // New post modal
   new_post_title: 'Naujas įrašas',
@@ -424,6 +426,8 @@ const lt = {
   new_post_submit: 'Kurti naują įrašą',
   new_post_err_size: 'Failas turi būti ne didesnis nei 15MB.',
   new_post_err_dimensions: 'Paveikslėlis turi būti ne didesnis nei 5000×5000 pikselių.',
+  new_post_err_type: 'Šio tipo failų įkelti negalima. Tinka JPG, PNG, WebP, GIF, AVIF, BMP ir vaizdo įrašai.',
+  new_post_err_many: 'Šiandien daugiau failų įkelti negalima. Pabandykite rytoj.',
   new_post_err_upload: 'Įkėlimas nepavyko',
 
   // Edit post modal

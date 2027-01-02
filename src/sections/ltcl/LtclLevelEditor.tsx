@@ -10,6 +10,7 @@ import {
 } from './ltclLevels'
 import { useAuth } from '../../shared/AuthContext'
 import { useFileDrop } from '../../shared/useFileDrop'
+import { normalizeUrl } from '../../shared/links'
 
 interface Props {
   level: LtclLevel | null // null = adding a new level
@@ -268,13 +269,16 @@ export default function LtclLevelEditor({
         return {
           username: r.username.trim(),
           enjoyment: n === null || Number.isNaN(n) ? null : n,
-          video: r.video.trim() ? r.video.trim() : null,
+          video: normalizeUrl(r.video),
         }
       })
   }
 
   async function handleSave() {
     setError('')
+    // A bare address gets its https:// by itself; the rest that isn't a link is refused.
+    const badLink = [songLink, ...records.filter((r) => r.username.trim()).map((r) => r.video)].find((l) => l.trim() && !normalizeUrl(l))
+    if (badLink) return setError(t.ltcl_edit_err_link(badLink.trim()))
 
     // Records-only editor (moderator): save records immediately, no staging.
     if (metaLocked) {
@@ -302,7 +306,7 @@ export default function LtclLevelEditor({
       creators: creators.split(',').map((c) => c.trim()).filter(Boolean),
       verificationUrl: verificationUrl.trim() || null,
       songId: songId.trim() ? Number(songId) : null,
-      songLink: songLink.trim() || null,
+      songLink: normalizeUrl(songLink),
       isNong,
       password: password.trim() || null,
       placement: placementNum,

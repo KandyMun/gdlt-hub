@@ -47,19 +47,3 @@ export interface CustomLink {
   label: string
   url: string
 }
-
-// Accept a bare domain/handle by defaulting to https, then validate.
-// Returns a cleaned URL string, or null if it can't be made into a valid http(s) URL.
-export function normalizeUrl(input: string): string | null {
-  const raw = input.trim()
-  if (!raw) return null
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  try {
-    const u = new URL(withScheme)
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-    if (!u.hostname.includes('.')) return null
-    return u.toString()
-  } catch {
-    return null
-  }
-}

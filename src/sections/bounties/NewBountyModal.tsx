@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../../shared/AuthContext'
 import { useI18n } from '../../shared/i18n'
-import { createBounty, updateBounty, BOUNTY_MIN_AMOUNT, type Bounty } from './bounties'
+import { createBounty, updateBounty, BOUNTY_MAX_AMOUNT, BOUNTY_MIN_AMOUNT, type Bounty } from './bounties'
 
 interface Props {
   onClose: () => void
@@ -32,7 +32,7 @@ export default function NewBountyModal({ onClose, bounty }: Props) {
       return
     }
     const amountNum = Number(amount)
-    if (!Number.isFinite(amountNum) || amountNum < BOUNTY_MIN_AMOUNT) {
+    if (!(amountNum >= BOUNTY_MIN_AMOUNT && amountNum <= BOUNTY_MAX_AMOUNT)) {
       setError(t.bounty_form_err_amount)
       return
     }
@@ -116,6 +116,7 @@ export default function NewBountyModal({ onClose, bounty }: Props) {
             <input
               type="number"
               min={BOUNTY_MIN_AMOUNT}
+              max={BOUNTY_MAX_AMOUNT}
               step={0.5}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

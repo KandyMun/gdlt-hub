@@ -5,12 +5,12 @@ import { useI18n } from '../../shared/i18n'
 import { invalidateProfile } from '../../shared/userProfiles'
 import {
   EDITABLE_PLATFORMS,
-  normalizeUrl,
   CUSTOM_ICON,
   MAX_CUSTOM_LINKS,
   MAX_CUSTOM_LABEL,
   type CustomLink,
 } from './socials'
+import { normalizeUrl } from '../../shared/links'
 
 // Small brand-glyph icon (0 0 24 24 viewBox), inherits color from its parent.
 function SocialIcon({ path, size = 20 }: { path: string; size?: number }) {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { collection, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
+import { ref, deleteObject } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
+import { isPicture, uploadDaily } from '../../shared/dailyUpload'
 import { useAuth } from '../../shared/AuthContext'
 import { useI18n } from '../../shared/i18n'
 import { invalidateProfile } from '../../shared/userProfiles'
@@ -45,6 +46,7 @@ const MAX_DIM = 5000
 function validateImage(file: File): Promise<string | null> {
   return new Promise((resolve) => {
     if (file.size > MAX_SIZE) return resolve('size')
+    if (!isPicture(file.type)) return resolve('type')
     const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = () => {
@@ -109,17 +111,14 @@ export default function ProfilePage() {
     setPicError('')
     const problem = await validateImage(file)
     if (problem) {
-      setPicError(problem === 'size' ? t.new_post_err_size : t.new_post_err_dimensions)
+      setPicError(problem === 'size' ? t.new_post_err_size : problem === 'type' ? t.new_post_err_type : t.new_post_err_dimensions)
       if (fileRef.current) fileRef.current.value = ''
       return
     }
     setUploading(true)
     try {
       const oldPhotoURL = profile.photoURL
-      const path = `avatars/${profile.uid}/${Date.now()}_${file.name}`
-      const storageRef = ref(storage, path)
-      await uploadBytes(storageRef, file)
-      const photoURL = await getDownloadURL(storageRef)
+      const { url: photoURL } = await uploadDaily('avatars', profile.uid, file, file.type)
       await updateDoc(doc(db, 'users', profile.uid), { photoURL })
       setProfile((p) => (p ? { ...p, photoURL } : p))
       invalidateProfile(profile.username)
@@ -127,6 +126,8 @@ export default function ProfilePage() {
       if (oldPhotoURL && oldPhotoURL.includes('/o/')) {
         try { await deleteObject(ref(storage, oldPhotoURL)) } catch { /* already gone / ignore */ }
       }
+    } catch (e) {
+      setPicError(e instanceof Error && e.message === 'too-many-files' ? t.new_post_err_many : t.new_post_err_upload)
     } finally {
       setUploading(false)
       if (fileRef.current) fileRef.current.value = ''

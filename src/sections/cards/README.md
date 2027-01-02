@@ -190,7 +190,7 @@ the page. They take turns (`special/drawing.ts`), so many of them move less smoo
 sharp. One that is too slow by itself is drawn smaller, then stands still; one that freezes the
 browser isn't drawn again for a day. Someone else's unapproved shaders run only after a click.
 One person can have 30 designs (`designs.ts`) and upload 50 files a day (`storage.rules` and
-`uploadCardMedia`; change both). What is put on a card, as a layer or as a moving autograph, may be up to 4 MB
+`FILES_A_DAY` in `src/shared/dailyUpload.ts`; change both). What is put on a card, as a layer or as a moving autograph, may be up to 4 MB
 and not larger than a card, 660×924 (`uploadOnCard` in `special/pictures.ts`). Videos that are layers may have 6 MB and
 the full-screen ones 10 MB (`CLIP_MAX` in `special/clips.ts`), because players get compressed versions of them.
 

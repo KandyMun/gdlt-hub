@@ -67,12 +67,10 @@ service cloud.firestore {
       let likes = request.resource.data.get('likedBy', []).size();
       return changedOnly(['likedBy', 'dislikedBy', 'likeCount'])
              && onlyMyself('likedBy') && onlyMyself('dislikedBy')
+             // Not both at once.
+             && !(request.auth.uid in request.resource.data.get('likedBy', [])
+                  && request.auth.uid in request.resource.data.get('dislikedBy', []))
              && count - resource.data.get('likeCount', 0) == likes - resource.data.get('likedBy', []).size();
-    }
-    // Adding or deleting a comment moves the count by one.
-    function isCommentCount() {
-      let step = request.resource.data.commentCount - resource.data.get('commentCount', 0);
-      return changedOnly(['commentCount']) && (step == 1 || step == -1);
     }
 
     function validPostTexts() {
@@ -96,22 +94,43 @@ service cloud.firestore {
              && isText(comment.text, 2000) && comment.text.size() > 0 && isNow(comment.createdAt);
     }
 
+    // How often a member may post and comment. The time of the last one is written in the same
+    // batch as the post or comment itself, and names it, so one wait lets in only one.
+    // Keep the seconds the same as in src/sections/freepost/cooldown.ts.
+    function isStamped(kind, id) {
+      let last = getAfter(/databases/$(database)/documents/cooldowns/$(request.auth.uid)).data[kind];
+      return last.id == id && last.at == request.time;
+    }
+    function validStamp(kind, seconds) {
+      let last = resource == null ? null : resource.data.get(kind, null);
+      let next = request.resource.data.get(kind, null);
+      return next == last
+             || (next.keys().hasOnly(['id', 'at']) && isText(next.id, 200) && next.at == request.time
+                 && (last == null || request.time > last.at + duration.value(seconds, 's')));
+    }
+    match /cooldowns/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isActive() && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['post', 'comment'])
+                            && validStamp('post', 90) && validStamp('comment', 10);
+    }
+
     match /posts/{postId} {
       allow read: if true;
-      allow create: if isActive() && validNewPost();
+      allow create: if isActive() && validNewPost() && isStamped('post', postId);
       // Everyone signed in can like/dislike and comment. The author can edit
-      // the texts; the rest (pinning, for example) is for admins.
+      // the texts; the rest (pinning, for example) is for admins. The comment count
+      // is kept by a Cloud Function (functions/src/freepost).
       allow update: if isActive()
                     && ((resource.data.authorId == request.auth.uid && changedOnly(['title', 'description']) && validPostTexts())
                         || isReaction()
-                        || isCommentCount()
                         || isAdmin());
       allow delete: if isActive()
                     && (resource.data.authorId == request.auth.uid || isAdmin());
 
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if isActive() && validNewComment()
+        allow create: if isActive() && validNewComment() && isStamped('comment', postId + '/' + commentId)
                       && exists(/databases/$(database)/documents/posts/$(postId));
         allow update: if isActive() && request.auth.uid == resource.data.authorId
                       && changedOnly(['text'])
@@ -177,11 +196,10 @@ service cloud.firestore {
       let links = me.get('customLinks', []);
       let socials = me.get('socials', {});
       return changedOnly(['about', 'displayName', 'photoURL', 'socials', 'customLinks', 'gdUsername',
-                          'pointercrateUsername', 'ltclBackgroundLevelId', 'lastPostAt'])
+                          'pointercrateUsername', 'ltclBackgroundLevelId'])
              && isText(me.get('about', ''), 500) && isText(me.get('displayName', ''), 32)
              && isText(me.get('gdUsername', ''), 20) && isText(me.get('pointercrateUsername', ''), 50)
              && (me.get('ltclBackgroundLevelId', null) == null || me.ltclBackgroundLevelId is number)
-             && me.get('lastPostAt', 0) is number
              // Pictures only from here or Discord: any other server would see who looks at them.
              && (me.get('photoURL', '') == '' || isUpload(me.photoURL)
                  || (isText(me.photoURL, 300) && me.photoURL.matches('https://cdn[.]discordapp[.]com/.*')))
@@ -206,23 +224,11 @@ service cloud.firestore {
       allow update: if isAdmin() || (isActive() && request.auth.uid == uid && validProfile());
     }
 
-    // The site sends these after a comment. They carry the sender's real name and a real post;
-    // notifications about trades are written only by the Cloud Functions.
-    function validNotification() {
-      let n = request.resource.data;
-      let post = get(/databases/$(database)/documents/posts/$(n.postId)).data;
-      return n.keys().hasOnly(['type', 'userId', 'postId', 'postTitle', 'commenterUsername', 'commentPreview',
-                               'createdAt', 'read'])
-             && (n.type == 'mention' || (n.type == 'comment' && n.userId == post.authorId))
-             && isText(n.userId, 128) && n.userId != request.auth.uid
-             && n.commenterUsername == myProfile().username && n.postTitle == post.title
-             && isText(n.commentPreview, 80) && isNow(n.createdAt) && n.read == false;
-    }
-
+    // Written only by the Cloud Functions: functions/src/freepost after a comment, and the cards.
     match /notifications/{id} {
       allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
       allow update: if request.auth != null && resource.data.userId == request.auth.uid && changedOnly(['read']);
-      allow create: if isActive() && validNotification();
+      allow create: if false;
     }
 
     // Cosmetic badge definitions: anyone can read, only admins define them.
@@ -246,7 +252,8 @@ service cloud.firestore {
       allow read: if true;
       allow create, delete: if isAdmin() || hasRole('list-admin');
       allow update: if isAdmin() || hasRole('list-admin')
-                    || (hasRole('list-moderator') && changedOnly(['records']));
+                    || (hasRole('list-moderator') && changedOnly(['records'])
+                        && request.resource.data.records is list);
     }
 
     // LTCL packs: named groups of levels. Anyone can read; list-admins (or
@@ -344,14 +351,14 @@ service cloud.firestore {
                     && request.resource.data.posterId == request.auth.uid
                     && request.resource.data.status == 'open'
                     && request.resource.data.amount is number
-                    && request.resource.data.amount >= 2;
+                    && request.resource.data.amount >= 2 && request.resource.data.amount <= 10000;
       allow update: if isActive()
                     && (
                       (resource.data.posterId == request.auth.uid && validBountyTexts()
                         && resource.data.status == 'open'
                         && changedOnly(['levelName', 'levelId', 'aredlUrl', 'amount', 'description'])
                         && request.resource.data.amount is number
-                        && request.resource.data.amount >= 2)
+                        && request.resource.data.amount >= 2 && request.resource.data.amount <= 10000)
                       || isBountyManager()
                     );
       // Poster may cancel their own bounty only while it's still open; the

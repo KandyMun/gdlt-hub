@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocs, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage'
-import { cardFunctions, db, storage } from '../../shared/firebase'
+import { cardFunctions, db } from '../../shared/firebase'
+import { uploadDaily } from '../../shared/dailyUpload'
 import { levelThumbnailUrl } from '../../shared/aredl'
 import { play } from '../../shared/sounds/sounds'
 import { useLtclLevels, type LtclLevel } from '../ltcl/ltclLevels'
@@ -473,8 +473,6 @@ export const fillInfo = action<{ levelIds: number[] }, { filled: number; failed:
 export const MEDIA_MAX = 15 * 1024 * 1024 // keep in sync with storage.rules
 
 // A picture or, when `video` allows it, an MP4 or WebM video.
-const FILES_A_DAY = 50 // as in storage.rules
-let uploading: Promise<unknown> = Promise.resolve()
 export async function uploadCardMedia(file: File, uid: string, video = false): Promise<string> {
   if (file.size >= MEDIA_MAX) throw new Error('too-large')
   if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) && !(video && /^video\/(mp4|webm)$/.test(file.type))) throw new Error(video ? 'type-video' : 'type')
@@ -487,22 +485,7 @@ export const uploadCardFont = (file: Blob, type: string, uid: string) => upload(
 export const SOUND_MAX = 2 * 1024 * 1024 // as in storage.rules
 export const uploadCardSound = (file: Blob, type: string, uid: string) => upload(file, type, uid)
 
-function upload(file: Blob, contentType: string, uid: string): Promise<string> {
-  // One after another, so that two files don't take the same name.
-  const done = uploading.then(async () => {
-    const now = new Date()
-    const folder = `card-media/${uid}/${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`
-    const taken = new Set((await listAll(ref(storage, folder))).items.map((f) => f.name))
-    const free = Array.from({ length: FILES_A_DAY }, (_, i) => String(i + 1)).find((n) => !taken.has(n))
-    if (!free) throw new Error('too-many-files')
-    const target = ref(storage, `${folder}/${free}`)
-    // Browsers may keep it for a year instead of downloading it at every visit: it never changes.
-    await uploadBytes(target, file, { contentType, cacheControl: 'public, max-age=31536000, immutable' })
-    return getDownloadURL(target)
-  })
-  uploading = done.catch(() => {})
-  return done
-}
+const upload = async (file: Blob, contentType: string, uid: string) => (await uploadDaily('card-media', uid, file, contentType)).url
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 

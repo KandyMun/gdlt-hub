@@ -3,69 +3,78 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // Freepost pictures and videos, and profile pictures: up to 15 MB, as on the site.
+    // The profile of whoever uploads, from the database.
+    function me() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    // The hardcoded super-admin, as in firestore.rules.
+    function isSuper() { return request.auth != null && request.auth.uid == "iG5pZlJrNYSyU7IONYNnoo3XFYp2"; }
+    // Uploading into their own folder, and not banned: a banned member's old sign-in keeps working.
+    function isMine(uid) {
+      return request.auth != null && request.auth.uid == uid && (isSuper() || me().get('banned', false) != true);
+    }
+    function isStaff(uid, roles) { return isMine(uid) && (isSuper() || me().get('roles', []).hasAny(roles)); }
+
+    // SVG is left out everywhere because it can hold scripts. `isPicture` in
+    // src/shared/dailyUpload.ts says the same.
+    function isPicture() { return request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif|bmp)'); }
+
+    // Members' files are named 1, 2, 3… in a folder of the day (UTC, like 2026-1-31), so nobody
+    // can upload more than that in a day. `uploadDaily` in src/shared/dailyUpload.ts names them.
+    function isToday(day) {
+      return day == string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day());
+    }
+
+    // Freepost pictures and videos: up to 15 MB, as on the site, and 30 a day.
     match /posts/{uid}/{file=**} {
-      allow read: if true;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-                            && request.resource.size <= 15 * 1024 * 1024
-                            && request.resource.contentType.matches('(image|video)/.*');
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow get: if true;
+      allow list, delete: if request.auth != null && request.auth.uid == uid;
+    }
+    match /posts/{uid}/{day}/{n} {
+      allow create: if isMine(uid) && resource == null && isToday(day) && n.matches('[1-9]|[12][0-9]|30')
+                    && request.resource.size <= 15 * 1024 * 1024
+                    && (isPicture() || request.resource.contentType.matches('video/.*'));
     }
 
+    // Profile pictures: up to 15 MB and 10 a day.
     match /avatars/{uid}/{file=**} {
-      allow read: if true;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-                            && request.resource.size <= 15 * 1024 * 1024
-                            && request.resource.contentType.matches('image/.*');
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow get: if true;
+      allow list, delete: if request.auth != null && request.auth.uid == uid;
+    }
+    match /avatars/{uid}/{day}/{n} {
+      allow create: if isMine(uid) && resource == null && isToday(day) && n.matches('[1-9]|10')
+                    && request.resource.size <= 15 * 1024 * 1024 && isPicture();
     }
 
-    // Badge icons (≤ 250 KB) and backgrounds (≤ 1 MB), images only.
+    // Badge icons (≤ 250 KB) and backgrounds (≤ 1 MB), for admins.
     match /badges/icons/{uid}/{file=**} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
-                   && request.resource.size < 250 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isStaff(uid, ['administrator']) && request.resource.size <= 250 * 1024 && isPicture();
     }
-
     match /badges/backgrounds/{uid}/{file=**} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
-                   && request.resource.size < 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isStaff(uid, ['administrator']) && request.resource.size <= 1024 * 1024 && isPicture();
     }
 
-    // Custom LTCL level thumbnails (≤ 2 MB), images only.
+    // Custom LTCL level thumbnails and pack backgrounds (≤ 2 MB), for list-admins.
     match /level-thumbnails/{uid}/{file=**} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
-                   && request.resource.size < 2 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isStaff(uid, ['administrator', 'list-admin']) && request.resource.size <= 2 * 1024 * 1024 && isPicture();
     }
-
-    // LTCL pack background images (≤ 2 MB), images only.
     match /pack-images/{uid}/{file=**} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
-                   && request.resource.size < 2 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isStaff(uid, ['administrator', 'list-admin']) && request.resource.size <= 2 * 1024 * 1024 && isPicture();
     }
 
     // LTCL card pictures and animations (≤ 15 MB): images and videos; fonts of special
     // cards (≤ 2 MB); and sounds of special cards and autographs (≤ 2 MB). Uploading a file
     // changes no card by itself: only staff let it into packs. Uploaded files can't be
     // replaced, so that what staff approved stays what players see.
-    // SVG is left out because it can hold scripts.
     match /card-media/{uid}/{file=**} {
       allow get: if true;
       allow list: if request.auth != null && request.auth.uid == uid;
     }
-    // Files are named 1 to 50 in a folder of the day (UTC, like 2026-1-31), so nobody can
-    // upload more than that in a day. `uploadCardMedia` in cards/data.ts names them.
+    // 50 a day.
     match /card-media/{uid}/{day}/{n} {
-      allow create: if request.auth != null && request.auth.uid == uid
-                    && resource == null
-                    && day == string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day())
+      allow create: if isMine(uid) && resource == null && isToday(day)
                     && n.matches('[1-9]|[1-4][0-9]|50')
                     && ((request.resource.size < 15 * 1024 * 1024
                          && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)|video/(mp4|webm)'))

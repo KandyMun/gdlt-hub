@@ -5,6 +5,7 @@ import { useLtclLevels, averageEnjoyment, levelMatches, LEGACY_AFTER, type LtclL
 import { useDisplayName } from '../../shared/AuthorLink'
 import { levelThumbnailUrl } from '../../shared/aredl'
 import Spinner from '../../shared/Spinner'
+import { safeLink } from '../../shared/links'
 
 // Blurred, darkened backdrop of the selected level's thumbnail — the level's
 // custom upload if it has one, otherwise the AREDL-style auto thumbnail by id.
@@ -78,8 +79,8 @@ function RecordRow({ record }: { record: LtclRecord }) {
     <div className="flex items-center justify-between bg-neutral-800/60 rounded-lg px-3 py-2 text-sm">
       <span className="text-neutral-200 truncate flex items-center gap-1.5">
         <ProfileLink handle={record.username} className="hover:text-violet-400 hover:underline truncate" />
-        {record.video && (
-          <a href={record.video} target="_blank" rel="noreferrer" title="video" className="text-neutral-500 hover:text-violet-400 shrink-0">
+        {safeLink(record.video) && (
+          <a href={safeLink(record.video)} target="_blank" rel="noreferrer" title="video" className="text-neutral-500 hover:text-violet-400 shrink-0">
             ▶
           </a>
         )}
@@ -129,8 +130,8 @@ function LevelDetails({ level, rank }: { level: LtclLevel; rank: number }) {
         </StatBlock>
         <StatBlock label={t.ltcl_list_song}>
           {level.isNong ? (
-            level.songLink ? (
-              <a href={level.songLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-violet-300 hover:text-violet-200 hover:underline">
+            safeLink(level.songLink) ? (
+              <a href={safeLink(level.songLink)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-violet-300 hover:text-violet-200 hover:underline">
                 NONG <span className="text-xs">↗</span>
               </a>
             ) : (

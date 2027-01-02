@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from './firebase'
+import { isPicture } from './dailyUpload'
 
 // Upload size caps (also enforced in storage rules).
 export const BADGE_ICON_MAX = 250 * 1024 // 250 KB
@@ -43,7 +44,7 @@ export async function uploadBadgeAsset(
 ): Promise<string> {
   const max = kind === 'icons' ? BADGE_ICON_MAX : BADGE_BG_MAX
   if (file.size > max) throw new Error('too-large')
-  if (!file.type.startsWith('image/')) throw new Error('type')
+  if (!isPicture(file.type)) throw new Error('type')
   const path = `badges/${kind}/${uid}/${Date.now()}_${file.name}`
   const r = ref(storage, path)
   await uploadBytes(r, file)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore'
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { db, storage } from '../../shared/firebase'
+import { isPicture } from '../../shared/dailyUpload'
 import type { LtclLevel } from './ltclLevels'
 
 // LTCL packs: named groups of levels stored in Firestore (`packs` collection,
@@ -26,7 +27,7 @@ export interface LtclPack {
 // Validate + upload a custom pack background image to Storage; returns the URL.
 export async function uploadPackImage(file: File, uid: string): Promise<string> {
   if (file.size > PACK_IMAGE_MAX) throw new Error('too-large')
-  if (!file.type.startsWith('image/')) throw new Error('type')
+  if (!isPicture(file.type)) throw new Error('type')
   const path = `pack-images/${uid}/${Date.now()}_${file.name}`
   const r = ref(storage, path)
   await uploadBytes(r, file)

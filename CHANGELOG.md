@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.8.3.4.5] - 2027-01-02
+
+### Pakeista
+- Sustiprinta svetainės apsauga nuo šlamšto: tarp komentarų reikia palaukti 10 sekundžių, o vienas komentaras praneša iki 5 paminėtų žmonių.
+- Per dieną galima įkelti iki 30 įrašų failų ir iki 10 profilio nuotraukų. SVG failų kelti nebegalima.
+- Premijos atlygis gali būti iki 10 000 €.
+
+### Pataisyta
+- Komentarų skaičius prie įrašo nebenukrypsta nuo tikrojo.
+
 ## [v0.8.3.4.4] - 2027-01-02
 
 ### Pakeista

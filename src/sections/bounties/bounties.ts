@@ -8,7 +8,8 @@ import { db } from '../../shared/firebase'
 // the offer and lets the bounty-board-manager role confirm, once the
 // recipient has actually been paid, that the bounty is done.
 
-export const BOUNTY_MIN_AMOUNT = 2 // EUR
+export const BOUNTY_MIN_AMOUNT = 2 // EUR, both as in firestore.rules
+export const BOUNTY_MAX_AMOUNT = 10000
 
 export type BountyStatus = 'open' | 'completed'
 
@@ -39,7 +40,7 @@ export interface BountyInput {
 
 function cleanInput(input: BountyInput) {
   if (!input.levelName.trim()) throw new Error('name')
-  if (!(input.amount >= BOUNTY_MIN_AMOUNT)) throw new Error('amount')
+  if (!(input.amount >= BOUNTY_MIN_AMOUNT && input.amount <= BOUNTY_MAX_AMOUNT)) throw new Error('amount')
   const aredlUrl = input.aredlUrl?.trim() || null
   if (aredlUrl && !/^https?:\/\//i.test(aredlUrl)) throw new Error('aredlUrl')
   return {

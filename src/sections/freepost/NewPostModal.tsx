@@ -1,11 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { collection, addDoc, doc, getDoc, updateDoc } from 'firebase/firestore'
-import { storage, db } from '../../shared/firebase'
+import { useState, useRef } from 'react'
+import { collection, doc, writeBatch } from 'firebase/firestore'
+import { db } from '../../shared/firebase'
+import { isPicture, uploadDaily } from '../../shared/dailyUpload'
 import { useAuth } from '../../shared/AuthContext'
 import { useI18n } from '../../shared/i18n'
-
-const COOLDOWN_MS = 1.5 * 60 * 1000
+import { stamp, useCooldown } from './cooldown'
 
 interface Props {
   onClose: () => void
@@ -25,27 +24,16 @@ export default function NewPostModal({ onClose, onPosted }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
-  const [cooldownLeft, setCooldownLeft] = useState(0)
+  const [cooldownLeft] = useCooldown('post')
   const fileRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (!user) return
-    getDoc(doc(db, 'users', user.uid)).then((snap) => {
-      const lastPost = snap.data()?.lastPostAt ?? 0
-      const remaining = COOLDOWN_MS - (Date.now() - lastPost)
-      if (remaining > 0) setCooldownLeft(Math.ceil(remaining / 1000))
-    })
-  }, [user])
-
-  useEffect(() => {
-    if (cooldownLeft <= 0) return
-    const timer = setTimeout(() => setCooldownLeft((s) => s - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [cooldownLeft])
 
   function processFile(f: File) {
     if (f.size > MAX_SIZE) {
       setError(t.new_post_err_size)
+      return
+    }
+    if (!isPicture(f.type) && !f.type.startsWith('video/')) {
+      setError(t.new_post_err_type)
       return
     }
     const url = URL.createObjectURL(f)
@@ -90,11 +78,10 @@ export default function NewPostModal({ onClose, onPosted }: Props) {
     setError('')
     setLoading(true)
     try {
-      const storagePath = `posts/${user.uid}/${Date.now()}_${file.name}`
-      const storageRef = ref(storage, storagePath)
-      await uploadBytes(storageRef, file)
-      const imageUrl = await getDownloadURL(storageRef)
-      await addDoc(collection(db, 'posts'), {
+      const { url: imageUrl, path: storagePath } = await uploadDaily('posts', user.uid, file, file.type)
+      const post = doc(collection(db, 'posts'))
+      const batch = writeBatch(db)
+      batch.set(post, {
         title,
         description,
         imageUrl,
@@ -106,11 +93,13 @@ export default function NewPostModal({ onClose, onPosted }: Props) {
         authorUsername: profile?.username ?? user.email?.split('@')[0] ?? '',
         createdAt: Date.now(),
       })
-      await updateDoc(doc(db, 'users', user.uid), { lastPostAt: Date.now() })
+      stamp(batch, user.uid, 'post', post.id)
+      await batch.commit()
       onPosted()
       onClose()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t.new_post_err_upload)
+      const message = err instanceof Error ? err.message : t.new_post_err_upload
+      setError(message === 'too-many-files' ? t.new_post_err_many : message)
     } finally {
       setLoading(false)
     }
