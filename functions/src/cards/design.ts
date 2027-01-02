@@ -338,6 +338,7 @@ export function videosOn(layers: Layer[]): LayerOf<'picture'>[] {
 // the design. What is missing couldn't be made, or wasn't any smaller.
 export interface Light {
   src: string // the uploaded one
+  seen?: boolean // it was looked at whether it is see-through: those made before that are looked at again
   still?: number // the second that the poster was made for
   normal?: string
   small?: string // for slow connections

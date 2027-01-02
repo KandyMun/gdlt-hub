@@ -33,6 +33,17 @@ export function AutographView({ level, autograph, rarity, children }: {
   )
 }
 
+// The same card as small as in the collection, where the autograph has to be readable too.
+export function SmallAutograph({ level, autograph, rarity }: { level: CardLevel; autograph: AutographDraft; rarity: string }) {
+  return (
+    <div className="w-44 shrink-0 mx-auto flex flex-col gap-2 text-center">
+      <p className="text-neutral-200 text-sm font-medium">{wtxt.smallCard}</p>
+      <CardView card={{ levelId: level.levelId, rarity, types: [autograph.type] }} copyId="7K3F-9QXM-2B8D" level={level} mark={autograph.mark} />
+      <p className="text-neutral-500 text-xs">{wtxt.smallCardHint}</p>
+    </div>
+  )
+}
+
 // The same picture in place of another one, or the first one. It takes the same place and size.
 function put(picture: Pick<Mark, 'src' | 'video' | 'still' | 'w' | 'h'>, old: Mark | null): Mark {
   const times = (old ? Math.max(old.w, old.h) : FIRST_SIZE) / Math.max(picture.w, picture.h)
@@ -110,15 +121,18 @@ export default function AutographEditor({ saved, level, rarity }: { saved: Saved
             <button type="button" aria-pressed={!arranging} className={tab(!arranging)} onClick={() => setArranging(false)}>{wtxt.look}</button>
           </div>
           <p className="text-neutral-200 text-sm font-medium">{wtxt.cardSize}</p>
-          <div ref={preview} className="w-full">
-            <AutographView level={level} autograph={draft} rarity={rarity}>
-              {arranging && ( // also with nothing on the card yet: it keeps the card from turning
-                <Arrange
-                  whole layers={layer ? [layer] : []} picked={(picked && layer) || undefined} boxOf={(l) => boxOf(l, preview.current)}
-                  onPick={(id) => setPicked(id !== null)} onPlace={(_, place) => setMark(() => place)}
-                />
-              )}
-            </AutographView>
+          <div className="w-full flex flex-col xl:flex-row xl:items-start gap-6">
+            <div ref={preview} className="w-full min-w-0">
+              <AutographView level={level} autograph={draft} rarity={rarity}>
+                {arranging && ( // also with nothing on the card yet: it keeps the card from turning
+                  <Arrange
+                    whole layers={layer ? [layer] : []} picked={(picked && layer) || undefined} boxOf={(l) => boxOf(l, preview.current)}
+                    onPick={(id) => setPicked(id !== null)} onPlace={(_, place) => setMark(() => place)}
+                  />
+                )}
+              </AutographView>
+            </div>
+            <SmallAutograph level={level} autograph={draft} rarity={rarity} />
           </div>
           <p className="text-neutral-500 text-xs text-center max-w-md">{wtxt.cardSizeMark}</p>
           <p className="text-neutral-500 text-xs text-center max-w-md">{!mark ? wtxt.autographFirst : arranging ? wtxt.markHint : wtxt.lookHint}</p>

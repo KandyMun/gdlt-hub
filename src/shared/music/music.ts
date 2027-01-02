@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
-// Background music of the whole site. It is off until the visitor turns it on, and their
+// Background music of the whole site. It is on until the visitor turns it off, and their
 // choice is remembered in this browser. It stops while the page is out of sight.
 //
 // To change the music, put audio files into `tracks/`; nothing else has to be changed. Several
 // play one after another in the order of their names. Without any the button isn't shown.
-// Nothing is downloaded before the music is turned on.
+// Nothing is downloaded while the music is off.
 
 const tracks = Object.entries(import.meta.glob<string>('./tracks/*.{mp3,ogg,opus,m4a,aac,wav,webm,flac}', { eager: true, query: '?url', import: 'default' }))
   .sort(([a], [b]) => a.localeCompare(b))
@@ -20,9 +20,9 @@ export interface Music { on: boolean; volume: number }
 function readKept(): Music {
   try {
     const { on, volume } = JSON.parse(localStorage.getItem(KEY) ?? '') as Partial<Music>
-    return { on: on === true, volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : FIRST_VOLUME }
+    return { on: on !== false, volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : FIRST_VOLUME }
   } catch {
-    return { on: false, volume: FIRST_VOLUME }
+    return { on: true, volume: FIRST_VOLUME }
   }
 }
 
@@ -30,8 +30,13 @@ let state = readKept()
 const listeners = new Set<() => void>()
 function change(to: Partial<Music>) {
   state = { ...state, ...to }
-  try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private browsing: works without it */ }
   listeners.forEach((tell) => tell())
+}
+// Only what the visitor chose is kept. When the music stops by itself, such as for a phone call or
+// because a track didn't load, it is on again the next time.
+function choose(to: Partial<Music>) {
+  change(to)
+  try { localStorage.setItem(KEY, JSON.stringify({ ...readKept(), ...to })) } catch { /* private browsing: works without it */ }
 }
 
 let audio: HTMLAudioElement | null = null
@@ -94,9 +99,13 @@ function play() {
 }
 
 export function setMusic(on: boolean) {
-  change({ on })
+  choose({ on })
+  follow()
+}
+
+function follow() {
   stopWaiting()
-  if (on) {
+  if (state.on) {
     failed = 0
     if (audio?.error) audio.load()
     play()
@@ -104,12 +113,20 @@ export function setMusic(on: boolean) {
 }
 
 export function setVolume(volume: number) {
-  change({ volume })
+  choose({ volume })
   setLoudness()
 }
 
 if (hasMusic) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio?.pause(); else play() })
+  // Chosen in another tab.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return
+    const { on } = state
+    change(readKept())
+    setLoudness()
+    if (state.on !== on) follow()
+  })
   play()
 }
 

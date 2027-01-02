@@ -27,10 +27,15 @@ interface Props {
 // How far a shiny card's colours are turned: 90 to 270 degrees, fixed per level.
 const shinyShift = (levelId: number) => 90 + ((levelId * 47) % 181)
 
+// Stands for the id on a signed card that isn't anybody's copy, or whose id isn't known there. Without it
+// the texts would stand lower than on the owner's card, and the autograph elsewhere among them.
+const NO_ID = '····-····-····'
+
 // A card anywhere on the site. It fills the width it is given and turns towards
 // the pointer. Always use this to show a card, so they all behave the same.
 export default function CardView({
-  card, copyId, level, signed, missing, faceDown, still, playing, paused, unfolding, design, mark = signed && level.autographs[signed.id]?.mark, className = '',
+  card, level, signed, missing, faceDown, still, playing, paused, unfolding, design, mark = signed && level.autographs[signed.id]?.mark,
+  copyId = mark ? NO_ID : undefined, className = '',
 }: Props) {
   const { ref, handlers } = useTilt()
   const rarity = RARITIES.find((r) => r.id === card.rarity)

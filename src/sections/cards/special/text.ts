@@ -45,6 +45,8 @@ export const wtxt = {
   // Pictures for ordinary cards
   cardSize: txt.cardSize,
   cardSizeHint: 'Tokiais pikseliais nurodomos vietos ir dydžiai redaktoriuje. Įkeliamas paveikslėlis ar video negali būti už ją didesnis.',
+  smallCard: 'Maža korta',
+  smallCardHint: 'Taip ji atrodys kolekcijoje ir sąrašuose.',
   cardSizeMark: 'Tokiais pikseliais nurodoma autografo vieta ir dydis. Failą geriausia kelti bent dvigubai didesnį, nei autografas užims kortoje, kad jis būtų ryškus.',
   cardSizePictures: 'Paprastoje kortoje nuotrauka užima viršutinius 660×370 px, pilnoje – visą kortą. Kad būtų ryšku, nuotraukos keliamos dvigubai didesnės.',
   picturesIntro: 'Įkelk vieną arba abi nuotraukas. Versija, kuriai nuotraukos neįkelsi, liks tokia, kokia yra dabar.',

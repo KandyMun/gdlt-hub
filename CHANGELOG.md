@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.8.4.1] - 2027-01-02
+
+### Pridėta
+- „Dirbtuvėse“ dedant autografą šalia didelės kortos matosi ir maža, kokia ji bus kolekcijoje ir sąrašuose.
+
+### Pakeista
+- Fono muzika įjungta iš karto ir pradeda groti pirmą kartą paspaudus puslapyje. Svetainė prisimena, ar muziką išjungei.
+- Specialių kortų video su efektais mažiau apkrauna įrenginį.
+
+### Pataisyta
+- Kortos su autografu išdėstymas vienodas ir mažoje, ir padidintoje kortoje, todėl autografas abiejose yra toje pačioje vietoje.
+- Permatomi WebM video specialiose kortose po išsaugojimo nebetampa nepermatomi ir nebeuždengia kortos.
+
 ## [v0.8.4] - 2027-01-02
 
 ### Pridėta
@@ -16,7 +29,7 @@
 - Mistinės kortos, kortos su autografu ir retesnės nei 1 iš 100 000 parodomos su savo animacija net praleidus visas kitas.
 
 ### Pataisyta
-- Autografas ant kortos visada yra savo vietoje. Anksčiau, kol ant kortos nebuvo užvesta pelė, jis galėjo būti pasislinkęs žemiau arba visai nesimatyti.
+- Autografas ant kortos visada yra savo vietoje. Anksčiau, buvo susigadinę kad jei ant kortos nebuvo užvesta pelė, jis galėjo būti pasislinkęs žemiau arba visai nesimatyti.
 
 ## [v0.8.3.4.6] - 2027-01-02
 

@@ -26,7 +26,7 @@ export default function SellList({ cards: sold, levels, settings }: {
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-3 max-h-[45vh] overflow-y-auto overflow-x-hidden scheme-dark rounded-xl border border-neutral-800 bg-neutral-950/40 p-3 text-left">
       {cards.map(({ kind, count, card, signed, level, price }) => (
         <li key={kind}>
-          <CardView card={card} signed={signed} level={level} />
+          <CardView card={card} copyId={signed && kind} signed={signed} level={level} />
           <div className="flex flex-wrap items-center gap-x-1.5 mt-1 text-xs text-neutral-400">
             <span className="text-white font-bold">×{count}</span>
             <TypeDots types={card.types} />

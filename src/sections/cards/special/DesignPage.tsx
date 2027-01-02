@@ -10,7 +10,7 @@ import { errorText } from '../text'
 import { Button, panelCls, Select } from '../ui'
 import CardView from '../CardView'
 import Approver from './Approver'
-import AutographEditor, { AutographView } from './AutographEditor'
+import AutographEditor, { AutographView, SmallAutograph } from './AutographEditor'
 import { codesOf } from './design'
 import DesignEditor from './DesignEditor'
 import { deleteDesign, isUsed, namesOn, namesWait, shownDesign, useDesign, worksOn } from './designs'
@@ -113,7 +113,12 @@ export default function DesignPage() {
         </section>
       )}
       {saved.autograph ? (
-        signing ? <AutographEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <AutographView level={level} autograph={saved.autograph} rarity={rarity} />
+        signing ? <AutographEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : (
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-center gap-6">
+            <div className="w-full max-w-[30rem] mx-auto lg:mx-0"><AutographView level={level} autograph={saved.autograph} rarity={rarity} /></div>
+            <SmallAutograph level={level} autograph={saved.autograph} rarity={rarity} />
+          </div>
+        )
       ) : saved.pictures ? (
         edits ? <PicturesEditor key={saved.id} saved={saved} level={level} rarity={rarity} /> : <PicturesView level={level} pictures={saved.pictures} rarity={rarity} />
       ) : edits || !shown ? <DesignEditor key={saved.id} own={own} saved={saved} level={level} rarity={rarity} /> : (

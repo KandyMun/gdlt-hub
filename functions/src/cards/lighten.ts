@@ -82,7 +82,7 @@ function placeOf(src: string) {
 }
 
 async function lighten(work: Work, still: number): Promise<Light> {
-  const light: Light = { src: work.src, ...(work.kind === 'card' && { still }) }
+  const light: Light = { src: work.src, seen: true, ...(work.kind === 'card' && { still }) }
   const { bucket, from, address } = placeOf(work.src)
   const target = (name: string) => from + LIGHT + name
   const folder = await mkdtemp(join(tmpdir(), 'light-'))
@@ -90,7 +90,7 @@ async function lighten(work: Work, still: number): Promise<Light> {
     const file = join(folder, 'uploaded')
     await bucket.file(from).download({ destination: file })
     const about = await ffmpeg([...SAFE, '-i', file])
-    if (/alpha_mode\s*: 1/.test(about)) return light // it would stop being see-through
+    if (/alpha_mode\s*: 1/i.test(about)) return light // it would stop being see-through. Some programs write it in capitals
     const size = (await stat(file)).size
     const plays = work.gif || PLAYS.test(about) // otherwise the new one is needed even if it is larger
 
@@ -127,12 +127,13 @@ async function lighten(work: Work, still: number): Promise<Light> {
 
 type Found = FirebaseFirestore.DocumentSnapshot | undefined
 // What is done for a design and which video is next. `packs`: it is in packs, so its posters have
-// to be right; in the workshop `still` is moved too often for that.
-function read(d: Found, packs: boolean) {
+// to be right; in the workshop `still` is moved too often for that. `seen`: only what was looked at
+// counts as done (see Light).
+function read(d: Found, packs: boolean, seen = true) {
   const data = d?.data()
   const design = typeof data?.design === 'string' ? readDesign(JSON.parse(data.design)) : null
   const done: Light[] = data?.light ?? []
-  const isDone = (w: Work, l: Light) => l.src === w.src && (!packs || w.kind === 'show' || l.still === design!.still)
+  const isDone = (w: Work, l: Light) => l.src === w.src && (!seen || !!l.seen) && (!packs || w.kind === 'show' || l.still === design!.still)
   return { design, done, next: design ? worksOf(design).find((w) => !done.some((l) => isDone(w, l))) : undefined }
 }
 
@@ -146,7 +147,7 @@ async function lightenNext(ref: FirebaseFirestore.DocumentReference, packs: bool
   const light = await lighten(next, design.still).catch((e: unknown): Light => {
     if (!(e instanceof Unreadable)) throw e
     logger.error('A video could not be made lighter', ref.path, next.src, e)
-    return { src: next.src, ...(next.kind === 'card' && { still: design.still }) }
+    return { src: next.src, seen: true, ...(next.kind === 'card' && { still: design.still }) }
   })
   await db.runTransaction(async (tx) => {
     const now = read(await tx.get(ref), packs)
@@ -166,7 +167,7 @@ export const lightenDesign = onDocumentWritten({ ...MACHINE, document: 'cardDesi
   const { next } = read(after, false)
   // It is saved often, also while an earlier save is still at work on the same video.
   const same = ['status', 'lightenAt'].every((k) => before?.data()?.[k] === after?.data()?.[k])
-  if (next && !(same && read(before, false).next?.src === next.src)) await lightenNext(after!.ref, false)
+  if (next && !(same && read(before, false, false).next?.src === next.src)) await lightenNext(after!.ref, false)
 })
 
 const MADE = '-h264.mp4'

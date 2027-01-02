@@ -170,6 +170,8 @@ what is still missing. The workshop (`shownDesign`) and packs (`loadSpecial`) sh
 uploaded ones (`lightened` in `design.ts`), and an uploaded one only until its versions are made. What moves is
 downloaded whole and once for the whole page (`special/files.ts`), and a card shows the still picture until
 then. Works saved before that, and the CORS setting below: `node scripts/lighten-cards.mjs --run`.
+A see-through WebM is left as it was uploaded, because H.264 can't be seen through (`seen` in `Light`: the server has
+looked at it).
 
 A special card can also have a video or a GIF over the whole screen for when it is drawn (`show` in the
 design, `readShow` in `design.ts`, `special/clips.ts`): one for lying screens, one for standing

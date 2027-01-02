@@ -3,7 +3,8 @@
  * One-time: lets the site read card files itself (storage-cors.json), so that each video is
  * downloaded once however many places show it; and has the server make lighter videos for the special
  * cards, in packs and in the workshop, that were saved before it did that by itself
- * (functions/src/cards/lighten.ts). Deploy `lightenSpecial` and `lightenDesign` first. They then work
+ * (functions/src/cards/lighten.ts), or before it knew every see-through video: those had become
+ * black behind what they show. Deploy `lightenSpecial` and `lightenDesign` first. They then work
  * for a few minutes. Running this again does no harm: what is done isn't done twice.
  *
  * Usage:
@@ -44,7 +45,7 @@ const undoneOf = ({ design, light = [] }, packs) => {
   const { layers, show, still } = JSON.parse(design)
   const used = new Set(layers.flatMap((l) => (!l.hidden && l.code?.trim() ? [l.picture, l.picture2] : [])))
   const onCard = layers.filter((l) => l.kind === 'picture' && l.video && (!l.hidden || used.has(l.id)))
-  const made = (v, right = () => true) => light.some((l) => l.src === v.src && right(l))
+  const made = (v, right = () => true) => light.some((l) => l.src === v.src && l.seen && right(l))
   return onCard.filter((v) => !made(v, (l) => !packs || l.still === still)).length + [show?.wide, show?.tall].filter((v) => v && !made(v)).length
 }
 let left = 0

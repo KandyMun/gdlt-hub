@@ -25,12 +25,19 @@ const forShader = (address: string) => (address.includes('/card-media%2F') ? `${
 
 // Videos that have a frame nobody has drawn yet: bringing one to the graphics card takes long, and
 // most videos have fewer of them than the screen. Not every browser tells, so some time counts too.
+// Of a video with 60 frames in a second only every other one is brought: all of them are too much
+// for many devices, and then the whole card stops and goes.
 const FRAME_KEPT = 200 // ms
-const lastFrame = new WeakMap<Source, number>() // when it was brought there; 0: there is a newer one
-const hasNewFrame = (s: Source) => !('requestVideoFrameCallback' in s) || performance.now() - (lastFrame.get(s) ?? 0) > FRAME_KEPT
+const FRAME_LEAST = 20 // ms
+const lastFrame = new WeakMap<Source, number>() // when it was brought there
+const newFrame = new WeakSet<Source>() // there is a newer one
+function hasNewFrame(s: Source) {
+  const passed = performance.now() - (lastFrame.get(s) ?? -FRAME_KEPT)
+  return passed >= FRAME_KEPT || (passed >= FRAME_LEAST && (!('requestVideoFrameCallback' in s) || newFrame.has(s)))
+}
 function watchFrames(video: HTMLVideoElement) {
   if (!('requestVideoFrameCallback' in video)) return
-  const next = () => { lastFrame.set(video, 0); video.requestVideoFrameCallback(next) }
+  const next = () => { newFrame.add(video); video.requestVideoFrameCallback(next) }
   video.requestVideoFrameCallback(next)
 }
 
@@ -50,7 +57,7 @@ export function openSource({ addresses, video }: ShaderPicture, onLoad: () => vo
     el.loop = true
     el.playsInline = true
     el.preload = 'auto'
-    el.onloadeddata = el.onseeked = () => { lastFrame.set(el, 0); onLoad() }
+    el.onloadeddata = el.onseeked = () => { lastFrame.delete(el); onLoad() }
     watchFrames(el)
   } else {
     isNeeded(el)
@@ -359,7 +366,10 @@ function useTexture({ gl, textures }: Studio, unit: number, source: Source | nul
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     textures.set(source, { texture, flipped })
-    if (isVideo(source)) lastFrame.set(source, performance.now())
+    if (isVideo(source)) {
+      lastFrame.set(source, performance.now())
+      newFrame.delete(source)
+    }
   }
   return [w, h]
 }
